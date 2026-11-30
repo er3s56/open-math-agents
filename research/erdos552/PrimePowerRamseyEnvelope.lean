@@ -367,3 +367,298 @@ theorem opposite_jump_behavior :
   exact ⟨_,_,hf,hg,(equiv _ hf).mpr delayed_deep, fun h => ordinary_not_deep ((equiv _ hg).mp h)⟩
 
 end PrimePowerRamseyEnvelope
+
+namespace PrimePowerRamseyEnvelope.GraphBounds
+
+open SimpleGraph Finset
+
+/- The four-cycle embedding below is from Salofe's merged proof, PR 6745.
+The complement-star equivalence is from ivillar's merged proof of the first
+step of the second reduction. Both files are in lefttosolve2/open-math-agents
+under the Apache 2.0 license. -/
+
+/-- Two distinct vertices with two distinct common neighbours span a four-cycle. -/
+theorem c4_of_two_common {V : Type*} (G : SimpleGraph V) {a b x y : V}
+    (hab : a ≠ b) (hxy : x ≠ y) (hax : G.Adj a x) (hbx : G.Adj b x)
+    (hay : G.Adj a y) (hby : G.Adj b y) : (cycleGraph 4).IsContained G := by
+  have h1 : a ≠ x := G.ne_of_adj hax
+  have h2 : a ≠ y := G.ne_of_adj hay
+  have h3 : b ≠ x := G.ne_of_adj hbx
+  have h4 : b ≠ y := G.ne_of_adj hby
+  let F : Fin 4 → V := ![a, x, b, y]
+  have hinj : Function.Injective F := by
+    intro i j h
+    fin_cases i <;> fin_cases j <;> simp [F] at h ⊢ <;>
+      first
+      | exact h1 h | exact h1 h.symm | exact h2 h | exact h2 h.symm
+      | exact h3 h | exact h3 h.symm | exact h4 h | exact h4 h.symm
+      | exact hab h | exact hab h.symm | exact hxy h | exact hxy h.symm
+  have hmap : ∀ i j : Fin 4, (cycleGraph 4).Adj i j → G.Adj (F i) (F j) := by
+    intro i j h
+    fin_cases i <;> fin_cases j <;>
+      first
+      | exact absurd h (by decide)
+      | (simp only [F, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
+          Matrix.cons_val_three, Fin.zero_eta,
+          Fin.mk_one, Fin.reduceFinMk]
+         first
+         | exact hax | exact hax.symm | exact hbx | exact hbx.symm
+         | exact hay | exact hay.symm | exact hby | exact hby.symm)
+  exact ⟨⟨⟨F, fun {i j} h => hmap i j h⟩, hinj⟩⟩
+
+theorem star_iff : ∀ (n d : ℕ) (G : SimpleGraph (Fin (n+d))) [DecidableRel G.Adj],
+    (completeBipartiteGraph (Fin 1) (Fin n)).IsContained Gᶜ ↔ ∃ v, G.degree v < d := by
+  intro n d G _
+  classical
+  have hdeg : ∀ v, Gᶜ.degree v + G.degree v + 1 = n + d := by
+    intro v
+    have h1 := G.degree_compl (v := v)
+    have h2 : G.degree v < n + d := by
+      have := G.degree_lt_card_verts v
+      simpa using this
+    rw [Fintype.card_fin] at h1
+    omega
+  constructor
+  · rintro ⟨f⟩
+    refine ⟨f (Sum.inl 0), ?_⟩
+    have hsub : (Finset.univ.image (fun i : Fin n => f (Sum.inr i))) ⊆
+        Gᶜ.neighborFinset (f (Sum.inl 0)) := by
+      intro w hw
+      obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hw
+      rw [mem_neighborFinset]
+      have hadj : (completeBipartiteGraph (Fin 1) (Fin n)).Adj (Sum.inl 0) (Sum.inr i) := by
+        simp [completeBipartiteGraph_adj]
+      simpa using f.toHom.map_adj hadj
+    have hinj : Function.Injective (fun i : Fin n => f (Sum.inr i)) := by
+      intro a b h
+      have := f.injective (by simpa using h)
+      exact Sum.inr_injective this
+    have hcard : (Finset.univ.image (fun i : Fin n => f (Sum.inr i))).card = n := by
+      rw [Finset.card_image_of_injective _ hinj]
+      simp
+    have hle := Finset.card_le_card hsub
+    rw [hcard, card_neighborFinset_eq_degree] at hle
+    have := hdeg (f (Sum.inl 0))
+    omega
+  · rintro ⟨v, hv⟩
+    have hge : n ≤ (Gᶜ.neighborFinset v).card := by
+      rw [card_neighborFinset_eq_degree]
+      have := hdeg v
+      omega
+    obtain ⟨t, ht, htc⟩ := Finset.exists_subset_card_eq hge
+    let e : Fin n ≃ t := (t.equivFin.trans (finCongr htc)).symm
+    have hmem : ∀ i, Gᶜ.Adj v (e i : Fin (n + d)) := fun i =>
+      (mem_neighborFinset _ _ _).mp (ht (e i).2)
+    let g : Fin 1 ⊕ Fin n → Fin (n + d) := Sum.elim (fun _ => v) (fun i => (e i : Fin (n + d)))
+    have hg_adj : ∀ a b, (completeBipartiteGraph (Fin 1) (Fin n)).Adj a b → Gᶜ.Adj (g a) (g b) := by
+      intro a b hab
+      rcases a with a | a <;> rcases b with b | b
+      · simp [completeBipartiteGraph_adj] at hab
+      · exact hmem b
+      · exact (hmem a).symm
+      · simp [completeBipartiteGraph_adj] at hab
+    have hg_inj : Function.Injective g := by
+      intro a b hab
+      rcases a with a | a <;> rcases b with b | b
+      · simp [Fin.fin_one_eq_zero a, Fin.fin_one_eq_zero b]
+      · exact absurd hab (hmem b).ne
+      · exact absurd hab.symm (hmem a).ne
+      · have : (e a : Fin (n + d)) = e b := hab
+        exact congrArg Sum.inr (e.injective (Subtype.ext this))
+    exact ⟨⟨⟨g, fun {a b} h => hg_adj a b h⟩, hg_inj⟩⟩
+
+/-- A higher-order complete graph also has the Ramsey property. -/
+def wins (a : ℕ) : Set ℕ := {N | ∀ G : SimpleGraph (Fin N),
+  (cycleGraph 4).IsContained G ∨ (completeBipartiteGraph (Fin 1) (Fin a)).IsContained Gᶜ}
+
+noncomputable def ramsey (a : ℕ) := graphRamsey (cycleGraph 4)
+  (completeBipartiteGraph (Fin 1) (Fin a))
+
+theorem wins_up {a m N : ℕ} (hm : m ∈ wins a) (hle : m ≤ N) : N ∈ wins a := by
+  intro G
+  let e := Fin.castLEEmb hle
+  rcases hm (G.comap e) with h | h
+  · exact Or.inl (h.trans ⟨⟨⟨e, fun {_ _} hab => hab⟩, e.injective⟩⟩)
+  · right
+    apply h.trans
+    refine ⟨⟨⟨e, fun {u v} huv => ?_⟩, e.injective⟩⟩
+    rw [compl_adj] at huv ⊢
+    exact ⟨fun hh => huv.1 (e.injective hh), huv.2⟩
+
+/-- On 2a+4 vertices, minimum degree at least a+4 guarantees two common
+neighbors of every pair, supplying a finite Ramsey upper bound. -/
+theorem wins_nonempty (a : ℕ) : (wins a).Nonempty := by
+  classical
+  let N := a+(a+4)
+  refine ⟨N, fun G => ?_⟩
+  by_contra h
+  rw [not_or] at h
+  have hd (v : Fin N) : a+4 ≤ G.degree v := by
+    by_contra! bad
+    exact h.2 ((star_iff a (a+4) G).mpr ⟨v,bad⟩)
+  let u : Fin N := ⟨0, by dsimp [N]; omega⟩
+  let v : Fin N := ⟨1, by dsimp [N]; omega⟩
+  have huv : u ≠ v := by intro he; exact Nat.zero_ne_one (congrArg Fin.val he)
+  have hc := card_union_add_card_inter (G.neighborFinset u) (G.neighborFinset v)
+  have hu := card_le_univ (G.neighborFinset u ∪ G.neighborFinset v)
+  simp only [Fintype.card_fin] at hu
+  rw [card_neighborFinset_eq_degree,card_neighborFinset_eq_degree] at hc
+  have hi : 1 < (G.neighborFinset u ∩ G.neighborFinset v).card := by
+    have := hd u
+    have := hd v
+    dsimp [N] at hu
+    omega
+  obtain ⟨x,hx,y,hy,hxy⟩ := one_lt_card.mp hi
+  have xh := mem_inter.mp hx
+  have yh := mem_inter.mp hy
+  exact h.1 (c4_of_two_common G huv hxy ((mem_neighborFinset _ _ _).mp xh.1)
+    ((mem_neighborFinset _ _ _).mp xh.2) ((mem_neighborFinset _ _ _).mp yh.1) ((mem_neighborFinset _ _ _).mp yh.2))
+
+/-- Restricting a graph to a named vertex set counts exactly the neighbors
+surviving in that set. -/
+theorem degree_on_subset {N M : ℕ} (G : SimpleGraph (Fin N)) [DecidableRel G.Adj]
+    (s : Finset (Fin N)) (E : Fin M ≃ ↑s) (i : Fin M) :
+    (G.comap (fun j : Fin M => (E j : Fin N))).degree i =
+      (G.neighborFinset (E i : Fin N) ∩ s).card := by
+  classical
+  rw [← card_neighborFinset_eq_degree]
+  apply Finset.card_bij (fun j _ => (E j : Fin N))
+  · intro j hj
+    have hadj : (G.comap (fun k : Fin M => (E k : Fin N))).Adj i j :=
+      (mem_neighborFinset _ _ _).mp hj
+    exact mem_inter.mpr ⟨(mem_neighborFinset _ _ _).mpr hadj, (E j).property⟩
+  · intro j _ k _ h
+    exact E.injective (Subtype.ext h)
+  · intro z hz
+    let t : ↑s := ⟨z, (mem_inter.mp hz).2⟩
+    refine ⟨E.symm t, ?_, ?_⟩
+    · rw [mem_neighborFinset, comap_adj]
+      simpa [t] using ((mem_neighborFinset _ _ _).mp (mem_inter.mp hz).1)
+    · simp [t]
+
+/-- Delete a vertex of minimum degree and b of its neighbors. A surviving
+vertex loses at most two neighbors. If the minimum degree is exactly b,
+it loses at most one. -/
+theorem remaining_neighbors {N b : ℕ} (G : SimpleGraph (Fin N)) [DecidableRel G.Adj]
+    (h4 : ¬(cycleGraph 4).IsContained G) (v : Fin N)
+    (hmin : ∀ z, G.degree v ≤ G.degree z) (hb : b ≤ G.degree v)
+    (R : Finset (Fin N)) (hR : R ⊆ G.neighborFinset v) (hc : R.card = b)
+    (x : Fin N) (hx : x ∉ insert v R) :
+    b-1 ≤ (G.neighborFinset x \ insert v R).card := by
+  classical
+  let A := G.neighborFinset x
+  have hxv : x ≠ v := fun he => hx (he ▸ mem_insert_self _ _)
+  have common : (A ∩ R).card ≤ 1 := by
+    rw [Finset.card_le_one]
+    intro y hy z hz
+    by_contra hne
+    obtain ⟨hxy, hry⟩ := mem_inter.mp hy
+    obtain ⟨hxz, hrz⟩ := mem_inter.mp hz
+    exact h4 (c4_of_two_common G hxv hne ((mem_neighborFinset _ _ _).mp hxy)
+      ((mem_neighborFinset _ _ _).mp (hR hry)) ((mem_neighborFinset _ _ _).mp hxz) ((mem_neighborFinset _ _ _).mp (hR hrz)))
+  have contained : A ∩ insert v R ⊆ insert v (A ∩ R) := by
+    intro z hz
+    simp only [mem_inter, mem_insert] at hz ⊢
+    tauto
+  have two : (A ∩ insert v R).card ≤ 2 :=
+    (card_le_card contained).trans ((card_insert_le _ _).trans (by omega))
+  have split := card_sdiff_add_card_inter A (insert v R)
+  change (A \ insert v R).card + (A ∩ insert v R).card = G.degree x at split
+  change b-1 ≤ (A \ insert v R).card
+  have hxdeg := hmin x
+  by_cases heq : G.degree v = b
+  · have he : R = G.neighborFinset v := Finset.eq_of_subset_of_card_le hR
+      (by rw [card_neighborFinset_eq_degree,heq,hc])
+    have noadj : v ∉ A := by
+      intro hv
+      have mem : x ∈ R := by
+        rw [he,mem_neighborFinset]
+        exact ((mem_neighborFinset _ _ _).mp hv).symm
+      exact hx (mem_insert_of_mem mem)
+    have sub : A ∩ insert v R ⊆ A ∩ R := by
+      intro y hy
+      rcases mem_inter.mp hy with ⟨hA, hD⟩
+      rcases mem_insert.mp hD with rfl | hyR
+      · exact False.elim (noadj hA)
+      · exact mem_inter.mpr ⟨hA,hyR⟩
+    have := (card_le_card sub).trans common
+    omega
+  · omega
+
+/-- Boza's Theorem 6 for the actual Ramsey function. The proof selects a
+minimum-degree vertex and deletes it together with b of its neighbors. -/
+theorem boza : BozaLaw ramsey := by
+  classical
+  intro a b ha hb
+  by_cases low : a+b ≤ ramsey a
+  · exact Or.inl low
+  right
+  by_contra! large
+  let N := (a+b)+b
+  have badN : N ∉ wins (a+b) := by
+    intro hw
+    have hu : ramsey (a+b) ≤ N := Nat.sInf_le hw
+    dsimp [N] at hu
+    omega
+  change ¬∀ G : SimpleGraph (Fin N), (cycleGraph 4).IsContained G ∨
+    (completeBipartiteGraph (Fin 1) (Fin (a+b))).IsContained Gᶜ at badN
+  obtain ⟨G,hbad⟩ := Classical.not_forall.mp badN
+  obtain ⟨h4,hstar⟩ := not_or.mp hbad
+  have deg (x : Fin N) : b ≤ G.degree x := by
+    by_contra! hh
+    exact hstar ((star_iff (a+b) b G).mpr ⟨x,hh⟩)
+  have : Nonempty (Fin N) := ⟨⟨0,by dsimp [N]; omega⟩⟩
+  obtain ⟨v, hv⟩ := G.exists_minimal_degree_vertex
+  have hmin (x : Fin N) : G.degree v ≤ G.degree x := by
+    rw [← hv]
+    exact G.minDegree_le_degree x
+  obtain ⟨R,hR,hc⟩ := Finset.exists_subset_card_eq
+    (show b ≤ (G.neighborFinset v).card by rw [card_neighborFinset_eq_degree]; exact deg v)
+  have hnot : v ∉ R := fun h => G.loopless.irrefl v ((mem_neighborFinset _ _ _).mp (hR h))
+  let s := (insert v R)ᶜ
+  let M := a+(b-1)
+  have hcard : s.card = M := by
+    simp only [s,card_compl,Fintype.card_fin,card_insert_of_notMem hnot,hc]
+    dsimp [M,N]
+    omega
+  let E : Fin M ≃ ↑s := (s.equivFin.trans (finCongr hcard)).symm
+  let e (i : Fin M) : Fin N := E i
+  let F := G.comap e
+  have einj : Function.Injective e := fun _ _ he => E.injective (Subtype.ext he)
+  have no4 : ¬(cycleGraph 4).IsContained F := by
+    intro copy
+    exact h4 (copy.trans ⟨⟨⟨e, fun {_ _} hadj => hadj⟩, einj⟩⟩)
+  have minF (x : Fin M) : b-1 ≤ F.degree x := by
+    change b-1 ≤ (G.comap (fun j : Fin M => (E j : Fin N))).degree x
+    rw [degree_on_subset G s E]
+    have hx : e x ∉ insert v R := Finset.mem_compl.mp (E x).property
+    have hh := remaining_neighbors G h4 v hmin (deg v) R hR hc (e x) hx
+    have sets : G.neighborFinset (e x) ∩ s = G.neighborFinset (e x) \ insert v R := by
+      ext z
+      simp [s]
+    simpa only [← sets] using hh
+  have noStar : ¬(completeBipartiteGraph (Fin 1) (Fin a)).IsContained Fᶜ := by
+    intro h
+    obtain ⟨x,hx⟩ := (star_iff a (b-1) F).mp h
+    exact (Nat.not_lt_of_ge (minF x)) hx
+  have hM : ramsey a ≤ M := by dsimp [M]; omega
+  have hW : M ∈ wins a := wins_up (Nat.sInf_mem (wins_nonempty a)) hM
+  exact (hW F).elim no4 noStar
+
+/-- Propagate the value at one square to a triangular progression of lower
+bounds for the actual Ramsey numbers. -/
+theorem ramsey_ladder {q : ℕ} (hq : 2 ≤ q) (ha : q^2+q+1 ≤ ramsey (q^2))
+    (j : ℕ) (hj : j ≤ q) :
+    let n := tri (q-1)+tri j
+    n+j+1 ≤ ramsey n :=
+  triangular_lower_bounds ramsey boza hq ha j hj
+
+/-- The project's merged Parsons theorem supplies the endpoint of every
+prime-indexed progression. -/
+theorem prime_ladder_of_parsons (parsons : OMA.R_Erdos552_erdos_552_parts_ii_R1.H1)
+    (p : ℕ) (hp : p.Prime) (j : ℕ) (hj : j ≤ p) :
+    let n := tri (p-1)+tri j
+    n+j+1 ≤ ramsey n :=
+  ramsey_ladder hp.two_le (parsons p hp).symm.le j hj
+
+end PrimePowerRamseyEnvelope.GraphBounds
