@@ -136,4 +136,124 @@ theorem at_most_four_in_ten (n : ℕ) :
 
 theorem sharp : (∑ i ∈ Finset.range 10, (palAt i).toNat) = 4 := by decide
 
+private theorem low_digits_value (x k : ℕ) (hk : k ≤ (Nat.digits 2 x).length) :
+    Nat.ofDigits 2 ((Nat.digits 2 x).take k) = x % 2 ^ k := by
+  let l := Nat.digits 2 x
+  have len : (l.take k).length = k := List.length_take.trans (Nat.min_eq_left hk)
+  have small : Nat.ofDigits 2 (l.take k) < 2 ^ k := by
+    calc
+      _ < 2 ^ (l.take k).length := Nat.ofDigits_lt_base_pow_length (by decide : 1 < 2)
+        (fun d hd => Nat.digits_lt_base (by decide : 1 < 2) (List.mem_of_mem_take hd))
+      _ = _ := by rw [len]
+  have h := congrArg (Nat.ofDigits 2) (List.take_append_drop k l)
+  rw [Nat.ofDigits_append, len] at h
+  change _ = Nat.ofDigits 2 (Nat.digits 2 x) at h
+  rw [Nat.ofDigits_digits] at h
+  simpa only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt small] using
+    congrArg (fun z : ℕ => z % 2 ^ k) h
+
+/-- Palindromes with the same low q+1 bits have the same leading q+1-bit integer. -/
+theorem common_window {x y q : ℕ} (xs : 2 ^ q ≤ x) (ys : 2 ^ q ≤ y) (odd : x % 2 = 1)
+    (same : x % 2 ^ (q + 1) = y % 2 ^ (q + 1))
+    (px : (Nat.digits 2 x).Palindrome) (py : (Nat.digits 2 y).Palindrome) :
+    ∃ B ≥ 2 ^ q, Window B x ∧ Window B y := by
+  have xl := (Nat.lt_digits_length_iff (by decide : 1 < 2) x).mpr xs
+  have yl := (Nat.lt_digits_length_iff (by decide : 1 < 2) y).mpr ys
+  let L := (Nat.digits 2 x).take (q + 1)
+  let R := (Nat.digits 2 y).take (q + 1)
+  have len : L.length = q + 1 := List.length_take.trans (Nat.min_eq_left xl)
+  have len' : R.length = q + 1 := List.length_take.trans (Nat.min_eq_left yl)
+  have eql : L = R := Nat.ofDigits_inj_of_len_eq (by decide : 1 < 2) (len.trans len'.symm)
+    (fun d hd => Nat.digits_lt_base (by decide) (List.mem_of_mem_take hd))
+    (fun d hd => Nat.digits_lt_base (by decide) (List.mem_of_mem_take hd))
+    ((low_digits_value x _ xl).trans (same.trans (low_digits_value y _ yl).symm))
+  let v := (Nat.digits 2 (x / 2)).take q
+  have first : L = 1 :: v := by
+    simp only [L, Nat.digits_eq_cons_digits_div (n := x) (by decide : 1 < 2) (by omega),
+      odd, List.take_succ_cons, v]
+  have lv : v.length = q := by rw [first, List.length_cons] at len; omega
+  refine ⟨Nat.ofDigits 2 L.reverse, ?_, ?_, ?_⟩
+  · rw [first, List.reverse_cons, Nat.ofDigits_append, List.length_reverse, lv]
+    simp [Nat.ofDigits]
+  · exact reverse_prefix (List.take_append_drop (q + 1) (Nat.digits 2 x)).symm px rfl
+  · apply reverse_prefix (List.take_append_drop (q + 1) (Nat.digits 2 y)).symm py
+    change Nat.ofDigits 2 R.reverse = Nat.ofDigits 2 L.reverse
+    rw [eql]
+
+set_option exponentiation.threshold 2048 in
+set_option maxRecDepth 8000 in
+private theorem multiplier_bounds {j B : ℕ} (hj : 0 < j) (limit : j ≤ 511) (hB : 1024 ≤ B) :
+    (B + 1) * 2 ^ (1623 * j) ≤ B * 3 ^ (1024 * j) ∧
+      (B + 1) * 3 ^ (1024 * j) ≤ 2 * B * 2 ^ (1623 * j) := by
+  let u : ℚ := 3 ^ 1024
+  let v : ℚ := 2 ^ 1623
+  let r := u / v
+  have lo : (1025 : ℚ) / 1024 ≤ r := by norm_num [r, u, v]
+  have hi : r ≤ (801 : ℚ) / 800 := by norm_num [r, u, v]
+  have p : (1025 : ℚ) / 1024 ≤ r ^ j := lo.trans (by
+    simpa only [pow_one] using pow_le_pow_right₀ ((by norm_num : (1 : ℚ) ≤ 1025 / 1024).trans lo) hj)
+  have q : r ^ j ≤ (2048 : ℚ) / 1025 := calc
+    r ^ j ≤ ((801 : ℚ) / 800) ^ j :=
+      pow_le_pow_left₀ ((by norm_num : (0 : ℚ) ≤ 1025 / 1024).trans lo) hi _
+    _ ≤ ((801 : ℚ) / 800) ^ 511 := pow_le_pow_right₀ (by norm_num) limit
+    _ ≤ (2048 : ℚ) / 1025 := by norm_num
+  have b : (1024 : ℚ) ≤ B := by exact_mod_cast hB
+  have left : (B : ℚ) + 1 ≤ B * r ^ j := calc
+    _ ≤ B * ((1025 : ℚ) / 1024) := by linarith
+    _ ≤ _ := mul_le_mul_of_nonneg_left p (by positivity)
+  have right : ((B : ℚ) + 1) * r ^ j ≤ 2 * B := calc
+    _ ≤ ((B : ℚ) + 1) * ((2048 : ℚ) / 1025) := mul_le_mul_of_nonneg_left q (by positivity)
+    _ ≤ _ := by linarith
+  have pos : 0 < v ^ j := by dsimp [v]; positivity
+  rw [show r ^ j = u ^ j / v ^ j from div_pow .., ← mul_div_assoc, le_div_iff₀ pos] at left
+  rw [show r ^ j = u ^ j / v ^ j from div_pow .., ← mul_div_assoc, div_le_iff₀ pos] at right
+  dsimp only [u, v] at left right
+  rw [pow_mul, pow_mul]
+  exact ⟨by exact_mod_cast left, by exact_mod_cast right⟩
+
+set_option exponentiation.threshold 2048 in
+set_option maxRecDepth 8000 in
+theorem separated_1024 {n j : ℕ} (hn : 7 ≤ n) (hj : 0 < j) (limit : j ≤ 511) :
+    (Nat.digits 2 (3 ^ n)).Palindrome → ¬ (Nat.digits 2 (3 ^ (n + 1024 * j))).Palindrome := by
+  intro first last
+  have modPow : 3 ^ (1024 * j) % 2 ^ 11 = 1 := by
+    rw [pow_mul]
+    simpa only [Nat.ModEq, one_pow, Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 11)] using
+      (show (3 ^ 1024 : ℕ) ≡ 1 [MOD 2 ^ 11] by decide).pow j
+  have modEq : 3 ^ n % 2 ^ 11 = 3 ^ (n + 1024 * j) % 2 ^ 11 := by
+    rw [pow_add, Nat.mul_mod, modPow, Nat.mul_one, Nat.mod_mod]
+  have size (m : ℕ) (hm : 7 ≤ m) : 2 ^ 10 ≤ 3 ^ m :=
+    (by decide : 2 ^ 10 ≤ 3 ^ 7).trans (Nat.pow_le_pow_right (by decide) hm)
+  have odd : 3 ^ n % 2 = 1 := by rcases three_mod_eight n with h | h <;> omega
+  obtain ⟨B, hB, w, z⟩ := common_window (size n hn) (size _ (by omega)) odd modEq first last
+  obtain ⟨lo, hi⟩ := multiplier_bounds hj limit hB
+  rw [pow_add] at z
+  exact incompatible_windows (by positivity) lo hi w z
+
+/-- In every block of 524288 consecutive exponents starting at 7 or later,
+at most 1024 powers can be binary palindromes. -/
+theorem long_block_bound (N : ℕ) (hN : 7 ≤ N) :
+    ((Finset.Ico N (N + 524288)).filter (fun n => (Nat.digits 2 (3 ^ n)).Palindrome)).card ≤ 1024 := by
+  let S := (Finset.Ico N (N + 524288)).filter (fun n => (Nat.digits 2 (3 ^ n)).Palindrome)
+  have noPair {a b : ℕ} (ha : a ∈ S) (hb : b ∈ S) (lt : a < b) (e : a % 1024 = b % 1024) : False := by
+    obtain ⟨ia, pa⟩ := Finset.mem_filter.mp ha
+    obtain ⟨ib, pb⟩ := Finset.mem_filter.mp hb
+    obtain ⟨la, ua⟩ := Finset.mem_Ico.mp ia
+    obtain ⟨lb, ub⟩ := Finset.mem_Ico.mp ib
+    let j := b / 1024 - a / 1024
+    have diff : b = a + 1024 * j := by dsimp [j]; omega
+    have lower : 0 < j := by omega
+    have upper : j ≤ 511 := by omega
+    exact separated_1024 (hN.trans la) lower upper pa (diff ▸ pb)
+  change S.card ≤ 1024
+  rw [← Finset.card_range 1024]
+  apply Finset.card_le_card_of_injOn (fun n => n % 1024)
+  · intro n _
+    exact Finset.mem_range.mpr (Nat.mod_lt _ (by decide))
+  · intro a ha b hb h
+    rcases lt_trichotomy a b with lt | eq | gt
+    · exact (noPair ha hb lt h).elim
+    · exact eq
+    · exact (noPair hb ha gt h.symm).elim
+
 end PalindromicPowersOfThree
