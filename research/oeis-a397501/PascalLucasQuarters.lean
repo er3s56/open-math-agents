@@ -441,9 +441,233 @@ theorem two_prime_power_no_two_quarters {p q : ℕ} [Fact p.Prime] [Fact q.Prime
     (e : ℕ) : ¬TwoQuarters (p^e*q^k) :=
   quarter_free_lifts hp hk hlarge (prime_power_no_quarter hq k hk) e
 
+private theorem extract_power {α : Type*} [DecidableEq α] (w : α → ℕ) (k : ℕ)
+    (I : Finset α) (hw : ∀ x ∈ I, ∃ e ≤ k, w x = 2^e) (hI : 2^k ≤ ∑ x ∈ I, w x) :
+    ∃ J ⊆ I, ∑ x ∈ J, w x = 2^k := by
+  induction k generalizing I with
+  | zero =>
+    have hne : I.Nonempty := by
+      by_contra! he
+      simp [he] at hI
+    obtain ⟨x, hx⟩ := hne
+    obtain ⟨e, he, h⟩ := hw x hx
+    exact ⟨{x}, singleton_subset_iff.mpr hx, by simp_all⟩
+  | succ k ih =>
+    by_cases hit : ∃ x ∈ I, w x = 2^(k+1)
+    · obtain ⟨x, hx, hh⟩ := hit
+      exact ⟨{x}, singleton_subset_iff.mpr hx, by simpa using hh⟩
+    · have small : ∀ x ∈ I, ∃ e ≤ k, w x = 2^e := by
+        intro x hx
+        obtain ⟨e, he, h⟩ := hw x hx
+        have hn : e ≠ k+1 := fun heq => hit ⟨x, hx, heq ▸ h⟩
+        exact ⟨e, by omega, h⟩
+      rw [pow_succ] at hI
+      obtain ⟨A, hA, hwa⟩ := ih I small (by omega)
+      have rest := sum_sdiff (f:=w) hA
+      obtain ⟨B, hB, hwb⟩ := ih (I \ A) (fun x h => small x (mem_sdiff.mp h).1) (by omega)
+      refine ⟨A ∪ B, union_subset hA (hB.trans sdiff_subset), ?_⟩
+      rw [sum_union (disjoint_sdiff.mono_right hB), hwa, hwb, pow_succ]
+      omega
+
+private theorem term_lt_mass {α : Type*} [DecidableEq α] (w : α → ℕ) {I : Finset α}
+    (hc : 1 < I.card) (hpos : ∀ x ∈ I, 0 < w x) {x : α} (hx : x ∈ I) :
+    w x < ∑ z ∈ I, w z := by
+  have he : (I.erase x).Nonempty := card_pos.mp (by rw [card_erase_of_mem hx]; omega)
+  obtain ⟨y, hy⟩ := he
+  have hY := hpos y (mem_erase.mp hy).2
+  have hle : w y ≤ ∑ z ∈ I.erase x, w z := single_le_sum (fun i _ => Nat.zero_le (w i)) hy
+  have hh := sum_erase_add I w hx
+  omega
+
+/-- A dyadic partition with three or more parts contains two disjoint unions
+of parts of weight one quarter. The proof uses binary subdivision. -/
+theorem two_quarters_of_partition {n : ℕ} (hn : 2 ≤ n) (P : Finpartition (range (n+1)))
+    (hw : ∀ s ∈ P.parts, ∃ e : ℕ, total n s = 2^e) (hcard : 3 ≤ P.parts.card) :
+    TwoQuarters n := by
+  classical
+  let k := n-2
+  let w := total n
+  have hn' : n = k+2 := by dsimp [k]; omega
+  have mass (I : Finset (Finset ℕ)) (hI : I ⊆ P.parts) :
+      total n (I.biUnion id) = ∑ s ∈ I, w s :=
+    sum_biUnion (fun _ hx _ hy hd => P.disjoint (hI hx) (hI hy) hd)
+  have Hmass := mass P.parts (fun _ hx => hx)
+  rw [P.biUnion_parts] at Hmass
+  have hTot : ∑ s ∈ P.parts, w s = 2^(k+2) := by
+    calc _ = total n (range (n+1)) := Hmass.symm
+         _ = 2^n := Nat.sum_range_choose n
+         _ = _ := congrArg (2^·) hn'
+  have pos : ∀ s ∈ P.parts, 0 < w s := by
+    intro s hs
+    obtain ⟨e, he⟩ := hw s hs
+    change 0 < total n s
+    rw [he]
+    exact pow_pos (by decide) _
+  obtain ⟨I, his, small, hi⟩ : ∃ I ⊆ P.parts,
+      (∀ s ∈ I, ∃ e ≤ k, w s = 2^e) ∧ 2^(k+1) ≤ ∑ s ∈ I, w s := by
+    by_cases h : ∃ s ∈ P.parts, w s = 2^(k+1)
+    · obtain ⟨s, hs, he⟩ := h
+      let I := P.parts.erase s
+      have hsum := sum_erase_add P.parts w hs
+      rw [he, hTot, pow_succ (2:ℕ) (k+1)] at hsum
+      have hI : ∑ t ∈ I, w t = 2^(k+1) := by dsimp [I]; omega
+      have hIc : 1 < I.card := by dsimp [I]; rw [card_erase_of_mem hs]; omega
+      refine ⟨I, erase_subset _ _, ?_, hI.ge⟩
+      intro t ht
+      obtain ⟨e, he'⟩ := hw t (mem_erase.mp ht).2
+      have hlt := term_lt_mass w hIc (fun x hx => pos x (mem_erase.mp hx).2) ht
+      change w t = 2^e at he'
+      rw [hI, he'] at hlt
+      exact ⟨e, Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hlt), he'⟩
+    · refine ⟨P.parts, fun _ h => h, ?_, by rw [hTot, pow_succ (2:ℕ) (k+1)]; omega⟩
+      intro t ht
+      obtain ⟨e, he⟩ := hw t ht
+      have hlt := term_lt_mass w (by omega : 1 < P.parts.card) pos ht
+      change w t = 2^e at he
+      rw [hTot, he] at hlt
+      have he' := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hlt
+      have hne : e ≠ k+1 := fun hh => h ⟨t, ht, hh ▸ he⟩
+      exact ⟨e, by omega, he⟩
+  rw [pow_succ] at hi
+  obtain ⟨A, hA, wa⟩ := extract_power w k I small (by omega)
+  have hsum := sum_sdiff (f:=w) hA
+  obtain ⟨B, hB, wb⟩ := extract_power w k (I \ A) (fun s h => small s (mem_sdiff.mp h).1)
+    (by omega)
+  have hAP : A ⊆ P.parts := hA.trans his
+  have hBP : B ⊆ P.parts := hB.trans (sdiff_subset.trans his)
+  have subset_row (J : Finset (Finset ℕ)) (hJ : J ⊆ P.parts) : J.biUnion id ⊆ range (n+1) := by
+    intro x hx
+    obtain ⟨s, hs, hx⟩ := mem_biUnion.mp hx
+    exact P.subset (hJ hs) hx
+  refine ⟨A.biUnion id, B.biUnion id, subset_row A hAP, subset_row B hBP, ?_,
+    (mass _ hAP).trans wa, (mass _ hBP).trans wb⟩
+  apply disjoint_left.mpr
+  intro x h1 h2
+  obtain ⟨s, hs, hx⟩ := mem_biUnion.mp h1
+  obtain ⟨t, ht, hx'⟩ := mem_biUnion.mp h2
+  have hst : s ≠ t := fun eq => (mem_sdiff.mp (hB ht)).2 (eq ▸ hs)
+  exact disjoint_left.mp (P.disjoint (hAP hs) (hBP ht) hst) hx hx'
+
+theorem two_prime_tower_partition_bound {p q : ℕ} [Fact p.Prime] [Fact q.Prime]
+    (hp : 2 < p) (hq : 5 ≤ q) (k : ℕ) (hk : 2 ≤ q^k) (hlarge : 2^(q^k-2) < p)
+    (e : ℕ) (P : Finpartition (range (p^e*q^k+1)))
+    (hP : ∀ s ∈ P.parts, ∃ t : ℕ, total (p^e*q^k) s = 2^t) :
+    P.parts.card ≤ 2 := by
+  have hpos : 0 < p^e := pow_pos (Fact.out : p.Prime).pos _
+  have hnc : q^k ≤ p^e*q^k := by simpa using Nat.mul_le_mul_right (q^k) hpos
+  by_contra! h
+  exact two_prime_power_no_two_quarters hp hq k hk hlarge e
+    (two_quarters_of_partition (by omega) P hP h)
+
+private theorem seed_residue {q : ℕ} [Fact q.Prime] (hq : 5 ≤ q) (k : ℕ) (hk : 2 ≤ q^k) :
+    (2:ZMod q)^(q^k-2) = (((q+1)/2 : ℕ) : ZMod q) := by
+  have h2 : (2:ZMod q) ≠ 0 := two_nz (by omega)
+  obtain ⟨l, hol⟩ := (Fact.out : q.Prime).odd_of_ne_two (by omega)
+  have hhalf : 2*((q+1)/2)=q+1 := by omega
+  have rhs : (2:ZMod q)*(((q+1)/2 : ℕ) : ZMod q) = 1 := by
+    have h := congrArg (fun x : ℕ => (x : ZMod q)) hhalf
+    simpa using h
+  apply mul_left_cancel₀ h2
+  rw [rhs]
+  apply mul_left_cancel₀ h2
+  calc (2:ZMod q)*(2*2^(q^k-2)) = 2^(q^k-2)*2^2 := by ring
+       _ = 2^(q^k) := by rw [← pow_add, show q^k-2+2=q^k by omega]
+       _ = 2*1 := by rw [ZMod.pow_card_pow, mul_one]
+
+private theorem below_half_impossible {p q t Q r : ℕ} (hq : 5 ≤ q) (hr : r ≤ 2)
+    (hhalf : 2*((q+1)/2)=q+1) (htp : t ≡ Q [MOD p])
+    (hQq : (Q:ZMod q) = (((q+1)/2 : ℕ):ZMod q)) (htr : (t:ZMod q) = (r:ZMod q))
+    (hsign : (p:ZMod q) = 1 ∨ (p:ZMod q) = -1)
+    (hlarge : 2*Q < (q-3)*p) : 2*Q < t := by
+  by_contra! hsmall
+  have hZ : (Q:ℤ) ≡ (t:ℤ) [ZMOD (p:ℤ)] := Int.natCast_modEq_iff.mpr htp.symm
+  obtain ⟨j, hj⟩ := Int.modEq_iff_dvd.mp hZ
+  have hrepr : (t:ℤ) = Q + (p:ℤ)*j := by linarith
+  have hcast := congrArg (fun x : ℤ => (x:ZMod q)) hrepr
+  push_cast at hcast
+  let h := (q+1)/2
+  have hH : 2*(h:ℤ) = (q:ℤ)+1 := by exact_mod_cast hhalf
+  have hsm : (t:ℤ) ≤ 2*(Q:ℤ) := by exact_mod_cast hsmall
+  have hsz : 2*(Q:ℤ) < ((q:ℤ)-3)*(p:ℤ) := by
+    zify [show 3 ≤ q by omega] at hlarge
+    exact hlarge
+  have hlo : -(q:ℤ)+3 < 2*j := by
+    by_contra! hbad
+    have hm := mul_le_mul_of_nonneg_right hbad (Int.natCast_nonneg p)
+    nlinarith [Int.natCast_nonneg t]
+  have hhi : 2*j < (q:ℤ)-3 := by
+    by_contra! hbad
+    have hm := mul_le_mul_of_nonneg_right hbad (Int.natCast_nonneg p)
+    nlinarith
+  have impossible (s : ℤ) (hl : -(q:ℤ)+3 < 2*s) (hu : 2*s < (q:ℤ)-3)
+      (hh : (h:ZMod q)+(s:ZMod q) = (r:ZMod q)) : False := by
+    have hmod : (h:ℤ)+s ≡ (r:ℤ) [ZMOD (q:ℤ)] :=
+      (ZMod.intCast_eq_intCast_iff _ _ _).mp (by simpa using hh)
+    change ((h:ℤ)+s) % (q:ℤ) = (r:ℤ) % (q:ℤ) at hmod
+    rw [Int.emod_eq_of_lt (by omega) (by omega), Int.emod_eq_of_lt (by omega) (by omega)] at hmod
+    omega
+  rcases hsign with hplus | hminus
+  · apply impossible j hlo hhi
+    simpa [h, hQq, hplus] using hcast.symm.trans htr
+  · apply impossible (-j) (by omega) (by omega)
+    simpa [h, hQq, hminus] using hcast.symm.trans htr
+
+/-- For p congruent to ±1 modulo the seed prime q, the bound
+2^(q^k-1) < (q-3)*p suffices. This yields additional towers with p
+strictly smaller than one quarter of the seed's total mass. -/
+theorem signed_prime_partition_bound {p q : ℕ} [Fact p.Prime] [Fact q.Prime]
+    (hp : 2 < p) (hq : 5 ≤ q) (k : ℕ) (hk : 2 ≤ q^k)
+    (hsign : (p:ZMod q) = 1 ∨ (p:ZMod q) = -1)
+    (hlarge : 2*2^(q^k-2) < (q-3)*p)
+    (e : ℕ) (P : Finpartition (range (p^e*q^k+1)))
+    (hP : ∀ s ∈ P.parts, ∃ t : ℕ, total (p^e*q^k) s = 2^t) :
+    P.parts.card ≤ 2 := by
+  have hpos : 0 < p^e := pow_pos (Fact.out : p.Prime).pos _
+  have hnc : q^k ≤ p^e*q^k := by simpa using Nat.mul_le_mul_right (q^k) hpos
+  by_contra! hbad
+  have hTwo := two_quarters_of_partition (by omega) P hP hbad
+  apply (no_two_quarters_of_seed hp hk _ e) hTwo
+  intro S hS he
+  let r := total 1 (contract (q^k) 1 S)
+  have hr : r ≤ 2 := by simpa using
+    (total_le (filter_subset _ _) : total 1 (contract (q^k) 1 S) ≤ 2^1)
+  have htr : (total (q^k) S : ZMod q) = (r:ZMod q) := by
+    simpa [r] using (contract_residue k 1 S (by simpa using hS) :
+      (total (q^k*1) S : ZMod q) = _)
+  have htp : total (q^k) S ≡ 2^(q^k-2) [MOD p] :=
+    (ZMod.natCast_eq_natCast_iff _ _ _).mp (by simpa using he)
+  obtain ⟨l, hol⟩ := (Fact.out : q.Prime).odd_of_ne_two (by omega)
+  have hh : 2*((q+1)/2)=q+1 := by omega
+  have hres : ((2^(q^k-2):ℕ):ZMod q) = (((q+1)/2:ℕ):ZMod q) := by
+    simpa using seed_residue hq k hk
+  have hh' := below_half_impossible hq hr hh htp hres htr hsign hlarge
+  have hd : 2^(q^k-1) = 2*2^(q^k-2) := by
+    rw [←pow_succ', show q^k-2+1=q^k-1 by omega]
+  rwa [hd]
+
+/-- In row 7*29^e the lifting prime 29 is below the seed quarter 32. -/
+theorem seven_times_pow_29 (e : ℕ) (P : Finpartition (range (29^e*7+1)))
+    (hP : ∀ s ∈ P.parts, ∃ t : ℕ, total (29^e*7) s = 2^t) : P.parts.card ≤ 2 := by
+  let _ : Fact (Nat.Prime 29) := ⟨by decide⟩
+  let _ : Fact (Nat.Prime 7) := ⟨by decide⟩
+  exact signed_prime_partition_bound (p:=29) (q:=7) (by decide) (by decide) 1
+    (by decide) (Or.inl (by decide)) (by decide) e P hP
+
+/-- In row 11*131^e the lifting prime 131 is below the seed quarter 512. -/
+theorem eleven_times_pow_131 (e : ℕ) (P : Finpartition (range (131^e*11+1)))
+    (hP : ∀ s ∈ P.parts, ∃ t : ℕ, total (131^e*11) s = 2^t) : P.parts.card ≤ 2 := by
+  let _ : Fact (Nat.Prime 131) := ⟨by decide⟩
+  let _ : Fact (Nat.Prime 11) := ⟨by decide⟩
+  exact signed_prime_partition_bound (p:=131) (q:=11) (by decide) (by decide) 1
+    (by decide) (Or.inr (by decide)) (by decide) e P hP
+
 #print axioms cell_quarter
 #print axioms prime_test_iff
 #print axioms all_small_primes_on_powers
 #print axioms two_prime_power_no_two_quarters
+#print axioms two_prime_tower_partition_bound
+#print axioms signed_prime_partition_bound
+#print axioms seven_times_pow_29
+#print axioms eleven_times_pow_131
 
 end PascalLucasQuarters
