@@ -474,16 +474,116 @@ private theorem oriented (h : squareAt (integralPair a) t) (p : ℕ) :
       simpa only [mul_neg,dvd_neg] using hv
   · exact ⟨s,fun inside => (hp inside).elim⟩
 
-/-- Simultaneous points with at most n+1 prime factors have only 2^n
-oriented patterns. Extra distance conditions force two to coincide. -/
+/- At the real place choose the smaller of two factors from the second
+equation. The mixed product is then O(d²), even when t is unbounded. -/
+private theorem small_side (h : squareAt (integralPair b) t) :
+    ∃ r : Split t b, |r.u| ≤ |r.v| := by
+  obtain ⟨r⟩ := split_of_square h
+  rcases le_total |r.u| |r.v| with left | right
+  · exact ⟨r,left⟩
+  · exact ⟨⟨-r.v,-r.u,by rw [neg_mul_neg,mul_comm,r.prod],by linarith only [r.diff]⟩,
+      by simpa only [abs_neg] using right⟩
+
+private def limit (a b : ℤ × ℤ) : ℤ := |a.2| + 7*|b.2| + 2*(b.1-a.1)^2
+
+private theorem mixed_bound (s : Split t a) (r : Split t b) (small : |r.u| ≤ |r.v|) :
+    |2*r.u*s.v| ≤ limit a b * (t.den:ℤ)^2 := by
+  have pa : |s.u| * |s.v| = |a.2| * (t.den:ℤ)^2 := by
+    rw [← abs_mul, s.prod, abs_mul, abs_of_nonneg (sq_nonneg (t.den:ℤ))]
+  have pb : |r.u| * |r.v| = |b.2| * (t.den:ℤ)^2 := by
+    rw [← abs_mul, r.prod, abs_mul, abs_of_nonneg (sq_nonneg (t.den:ℤ))]
+  have rb : |r.u|^2 ≤ |b.2| * (t.den:ℤ)^2 := by
+    rw [← pb, sq]
+    exact mul_le_mul_of_nonneg_left small (abs_nonneg _)
+  rw [abs_mul, abs_mul, abs_of_pos (by decide : (0:ℤ)<2)]
+  unfold limit
+  have pos : 0 ≤ |b.2| * (t.den:ℤ)^2 := by positivity
+  have cp : 0 ≤ (b.1-a.1)^2*(t.den:ℤ)^2 := by positivity
+  rcases le_total |s.v| |s.u| with left | right
+  · have sv : |s.v|^2 ≤ |a.2| * (t.den:ℤ)^2 := by
+      rw [← pa, sq]
+      exact mul_le_mul_of_nonneg_right left (abs_nonneg _)
+    nlinarith only [sv,rb,pos,cp,sq_nonneg (|r.u|-|s.v|)]
+  · have su : |s.u|^2 ≤ |a.2| * (t.den:ℤ)^2 := by
+      rw [← pa, sq]
+      exact mul_le_mul_of_nonneg_left right (abs_nonneg _)
+    have diff : s.v = s.u + (r.v-r.u) + 2*((b.1-a.1)*(t.den:ℤ)) := by
+      linear_combination s.diff-r.diff
+    have tri : |s.v| ≤ |s.u| + (|r.v|+|r.u|) + 2*|(b.1-a.1)*(t.den:ℤ)| := by
+      rw [diff]
+      apply (abs_add_le _ _).trans
+      rw [abs_mul (2:ℤ),abs_of_pos (by decide : (0:ℤ)<2)]
+      exact add_le_add ((abs_add_le _ _).trans (add_le_add le_rfl (abs_sub _ _))) le_rfl
+    have tr := mul_le_mul_of_nonneg_left tri (abs_nonneg r.u)
+    have extra := sq_abs ((b.1-a.1)*(t.den:ℤ))
+    nlinarith only [su,rb,pb,tr,extra,sq_nonneg (|r.u|-|s.u|),
+      sq_nonneg (|r.u|-|(b.1-a.1)*(t.den:ℤ)|)]
+
+private def uniformSide (a b : ℤ × ℤ) : Set ℚ :=
+  {t | (∃ s : Split t a, (t.den:ℤ)^2 ∣ 2*s.v) ∧ squareAt (integralPair b) t}
+
+private theorem finite_uniformSide (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
+    (uniformSide a b).Finite := by
+  let ks := Set.Icc (-(limit a b)) (limit a b) \ {0}
+  let roots (k : ℤ) := (abscissaFrom a (2*a.2)) ''
+    {z : ℚ | (denominatorPolynomial a b (2*a.2) k).IsRoot z}
+  have finite : (⋃ k ∈ ks, roots k).Finite := by
+    have fk : ks.Finite := (Set.finite_Icc _ _).sdiff
+    apply fk.biUnion
+    intro k hk
+    exact ((denominatorPolynomial a b (2*a.2) k).finite_setOfPred_isRoot
+      (denominatorPolynomial_ne_zero hab (mul_ne_zero (by decide) ha) hk.2)).image _
+  apply finite.subset
+  rintro t ⟨⟨s,dv⟩,h⟩
+  obtain ⟨r,small⟩ := small_side h
+  obtain ⟨k,hk⟩ : (t.den:ℤ)^2 ∣ 2*r.u*s.v := by
+    rw [mul_right_comm]
+    exact dvd_mul_of_dvd_left dv _
+  have pos : 0 < (t.den:ℤ)^2 := pow_pos (by exact_mod_cast t.den_pos) _
+  have bound : |k| ≤ limit a b := by
+    have h := mixed_bound s r small
+    rw [hk,abs_mul,abs_of_pos pos,mul_comm _ |k|] at h
+    exact le_of_mul_le_mul_right h pos
+  have rel : (2*a.2)*r.u = k*s.u := by
+    apply mul_left_cancel₀ pos.ne'
+    calc
+      _ = 2*r.u*(s.u*s.v) := by rw [s.prod]; ring
+      _ = (2*r.u*s.v)*s.u := by ring
+      _ = _ := by rw [hk]; ring
+  have kn : k ≠ 0 := by
+    intro zero
+    exact mul_ne_zero (mul_ne_zero (by decide : (2:ℤ) ≠ 0) ha) (u_ne_zero r hb)
+      (by simpa only [zero, zero_mul] using rel)
+  obtain ⟨z,hz,ht⟩ := candidate s r ha rel
+  exact Set.mem_iUnion.mpr ⟨k,Set.mem_iUnion.mpr ⟨⟨abs_le.mp bound,kn⟩,z,hz,ht.symm⟩⟩
+
+private theorem all_primary (s : Split t a)
+    (h : ∀ p ∈ t.den.primeFactors, primary t p ∣ 2*s.u) :
+    (t.den:ℤ)^2 ∣ 2*s.u := by
+  rw [← Nat.cast_pow, Int.natCast_dvd, Nat.dvd_iff_prime_pow_dvd_dvd]
+  intro p k hp hk
+  by_cases zero : k = 0
+  · simp [zero]
+  have hpd : p ∣ t.den^2 := (dvd_pow_self p zero).trans hk
+  have mem := Nat.mem_primeFactors.mpr ⟨hp,hp.dvd_of_dvd_pow hpd,t.den_nz⟩
+  have sub : ((p^k : ℕ) : ℤ) ∣ primary t p :=
+    Int.natCast_dvd_natCast.mpr (pow_dvd_pow p
+      ((hp.pow_dvd_iff_le_factorization (pow_ne_zero 2 t.den_nz)).mp hk))
+  exact Int.natCast_dvd.mp (sub.trans (h p mem))
+
+/-- With at most n+1 primes, orientation leaves at most 2^n patterns.
+The uniform pattern already gives a finite set when there is a second
+equation. Otherwise two equations must have the same pattern. -/
 theorem finite_integral_family {ι : Type} [Fintype ι] (A : ι → ℤ × ℤ)
     (nonzero : ∀ i, (A i).2 ≠ 0) (distinct : Function.Injective A)
-    (n : ℕ) (many : 2^n < Fintype.card ι) :
+    (n : ℕ) (many : max 1 (2^n-1) < Fintype.card ι) :
     {t : ℚ | t.den.primeFactors.card ≤ n+1 ∧ ∀ i, squareAt (integralPair (A i)) t}.Finite := by
   classical
-  have finite : (⋃ i : ι, ⋃ j : {j : ι // i ≠ j}, matching (A i) (A j.val)).Finite :=
+  have finite : (⋃ i : ι, ⋃ j : {j : ι // i ≠ j},
+      matching (A i) (A j.val) ∪ uniformSide (A i) (A j.val)).Finite :=
     Set.finite_iUnion fun i => Set.finite_iUnion fun j =>
-      finite_matching (nonzero i) (nonzero j.val) (fun eq => j.property (distinct eq))
+      (finite_matching (nonzero i) (nonzero j.val) (fun eq => j.property (distinct eq))).union
+        (finite_uniformSide (nonzero i) (nonzero j.val) (fun eq => j.property (distinct eq)))
   apply finite.subset
   rintro t ⟨small,points⟩
   let S := t.den.primeFactors
@@ -497,16 +597,35 @@ theorem finite_integral_family {ι : Type} [Fintype ι] (A : ι → ℤ × ℤ)
     · exact ⟨0,by simp [Finset.not_nonempty_iff_eq_empty.mp h]⟩
   choose F first using fun i => oriented (points i) p
   let code : ι → Set ↥(S.erase p) := fun i => {q | primary t q.val ∣ 2*(F i).u}
-  have few : Fintype.card (Set ↥(S.erase p)) < Fintype.card ι := by
+  have few : Fintype.card (Set ↥(S.erase p)) ≤ Fintype.card ι := by
     rw [Fintype.card_set,Fintype.card_coe]
-    exact lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) card) many
-  obtain ⟨i,j,ne,eq⟩ := Fintype.exists_ne_map_eq_of_card_lt code few
-  refine Set.mem_iUnion.mpr ⟨i,Set.mem_iUnion.mpr ⟨⟨j,ne⟩, F i, F j, ?_⟩⟩
-  intro q hq
-  by_cases same : q = p
-  · subst q
-    exact iff_of_true (first i hq) (first j hq)
-  · exact Set.ext_iff.mp eq ⟨q,Finset.mem_erase.mpr ⟨same,hq⟩⟩
+    exact (Nat.pow_le_pow_right (by decide : 0 < 2) card).trans (by omega)
+  by_cases inj : Function.Injective code
+  · have surj := ((Fintype.bijective_iff_injective_and_card code).mpr
+      ⟨inj,le_antisymm (Fintype.card_le_of_injective code inj) few⟩).2
+    obtain ⟨i,hi⟩ := surj Set.univ
+    have : Nontrivial ι := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+    obtain ⟨j,ne⟩ := exists_ne i
+    have full : (t.den:ℤ)^2 ∣ 2*(F i).u := by
+      apply all_primary (F i)
+      intro q hq
+      by_cases same : q = p
+      · subst q
+        exact first i hq
+      · exact (Set.ext_iff.mp hi ⟨q,Finset.mem_erase.mpr ⟨same,hq⟩⟩).mpr (Set.mem_univ _)
+    let s : Split t (A i) := ⟨-(F i).v,-(F i).u,by rw [neg_mul_neg,mul_comm,(F i).prod],
+      by linarith only [(F i).diff]⟩
+    have dv : (t.den:ℤ)^2 ∣ 2*s.v := by simpa only [s,mul_neg,dvd_neg] using full
+    exact Set.mem_iUnion.mpr ⟨i,Set.mem_iUnion.mpr ⟨⟨j,ne.symm⟩, Or.inr ⟨⟨s,dv⟩,points j⟩⟩⟩
+  · unfold Function.Injective at inj
+    push Not at inj
+    obtain ⟨i,j,eq,ne⟩ := inj
+    refine Set.mem_iUnion.mpr ⟨i,Set.mem_iUnion.mpr ⟨⟨j,ne⟩,Or.inl ⟨F i,F j,?_⟩⟩⟩
+    intro q hq
+    by_cases same : q = p
+    · subst q
+      exact iff_of_true (first i hq) (first j hq)
+    · exact Set.ext_iff.mp eq ⟨q,Finset.mem_erase.mpr ⟨same,hq⟩⟩
 
 private def dilate (m : ℕ) (a : ℚ × ℚ) : ℚ × ℚ := ((m:ℚ)*a.1,(m:ℚ)^2*a.2)
 
@@ -552,7 +671,7 @@ private theorem integral_family (A : ι → ℚ × ℚ) :
 
 /-- The primes and all their exponents can vary with the point. -/
 theorem finite_family (A : ι → ℚ × ℚ) (nonzero : ∀ i, (A i).2 ≠ 0)
-    (distinct : Function.Injective A) (n : ℕ) (many : 2^n < Fintype.card ι) :
+    (distinct : Function.Injective A) (n : ℕ) (many : max 1 (2^n-1) < Fintype.card ι) :
     {t : ℚ | t.den.primeFactors.card ≤ n+1 ∧ ∀ i, squareAt (A i) t}.Finite := by
   obtain ⟨m,hm,Z,hZ⟩ := integral_family A
   have mn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
@@ -580,7 +699,7 @@ def sparse (n B : ℕ) (t : ℚ) : Prop :=
   ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*t).den.primeFactors.card ≤ n+1
 
 theorem finite_sparse_family (A : ι → ℚ × ℚ) (nonzero : ∀ i, (A i).2 ≠ 0)
-    (distinct : Function.Injective A) (n : ℕ) (many : 2^n < Fintype.card ι) (B : ℕ) :
+    (distinct : Function.Injective A) (n : ℕ) (many : max 1 (2^n-1) < Fintype.card ι) (B : ℕ) :
     {t : ℚ | sparse n B t ∧ ∀ i, squareAt (A i) t}.Finite := by
   let T (m : ℕ) := {t : ℚ | ((m:ℚ)*t).den.primeFactors.card ≤ n+1 ∧ ∀ i, squareAt (A i) t}
   have finite : (⋃ m ∈ Set.Icc 1 B, T m).Finite := by
@@ -597,6 +716,24 @@ theorem finite_sparse_family (A : ι → ℚ × ℚ) (nonzero : ∀ i, (A i).2 �
   apply finite.subset
   rintro t ⟨⟨m,hm,hB,small⟩,points⟩
   exact Set.mem_iUnion.mpr ⟨m,Set.mem_iUnion.mpr ⟨⟨hm,hB⟩,small,points⟩⟩
+
+/-- With two varying primes and a bounded cofactor, just two square
+conditions suffice. The two primes need not be specified in advance. -/
+theorem finite_two_prime_pair (a b : ℚ × ℚ)
+    (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) (B : ℕ) :
+    {t : ℚ | sparse 1 B t ∧ squareAt a t ∧ squareAt b t}.Finite := by
+  let A : Fin 2 → ℚ × ℚ := ![a,b]
+  have nz : ∀ i, (A i).2 ≠ 0 := by intro i; fin_cases i <;> simp [A,ha,hb]
+  have inj : Function.Injective A := by
+    intro i j h
+    fin_cases i <;> fin_cases j <;> simp [A,hab,hab.symm] at h ⊢
+  apply (finite_sparse_family A nz inj 1 (by decide) B).subset
+  rintro t ⟨small,h1,h2⟩
+  refine ⟨small,?_⟩
+  intro i
+  fin_cases i
+  · exact h1
+  · exact h2
 
 /-- Three distinct distance quadratics suffice for two varying primes. -/
 theorem finite_two_prime_triple (a b c : ℚ × ℚ)

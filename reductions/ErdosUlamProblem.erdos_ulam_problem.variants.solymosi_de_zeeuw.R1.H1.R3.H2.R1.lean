@@ -4,7 +4,7 @@ import Mathlib
 /-!
 # Bounded prime support in the simultaneous quadratic system
 
-Separate the nontrivial square-class twists. In the untwisted system three
+Separate the nontrivial square-class twists. In the untwisted system two
 square conditions handle any two primes in the denominator after bounded
 scaling. The companion proof works with arbitrarily many varying primes.
 Credit: @er3s56.
@@ -33,10 +33,10 @@ def H2 : Prop :=
       (∃ s : ℚ, s ^ 2 = (t - b.1) ^ 2 + b.2) ∧
       (∃ w : ℚ, w ^ 2 = (t - c.1) ^ 2 + c.2)}.Finite
 
-/-- For n+1 arbitrary primes, 2^n+1 distinct distance conditions suffice.
+/-- For n+1 arbitrary primes, max(2, 2^n) distinct distance conditions suffice.
 The prime divisors, their exponents and the bounded multiplier may all vary. -/
 def H3 : Prop :=
-  ∀ n B : ℕ, ∀ A : Fin (2^n+1) → ℚ × ℚ, Function.Injective A → (∀ i, 0 < (A i).2) →
+  ∀ n B : ℕ, ∀ A : Fin (max 1 (2^n-1)+1) → ℚ × ℚ, Function.Injective A → (∀ i, 0 < (A i).2) →
     {t : ℚ | (∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*t).den.primeFactors.card ≤ n+1) ∧
       ∀ i, ∃ r : ℚ, r ^ 2 = (t - (A i).1) ^ 2 + (A i).2}.Finite
 
@@ -47,11 +47,11 @@ theorem main : H1 → H2 → H3 → OMA.R_ErdosUlamProblem_erdos_ulam_problem_va
   by_cases same : d = 1 ∧ e = 1
   · obtain ⟨rfl, rfl⟩ := same
     obtain ⟨B, fin⟩ := outside a b c ha hb hc hab hac hbc
-    let A : Fin 3 → ℚ × ℚ := ![a,b,c]
+    let A : Fin 2 → ℚ × ℚ := ![a,b]
     have inj : Function.Injective A := by
       intro i j h
-      fin_cases i <;> fin_cases j <;> simp [A,hab,hac,hbc,hab.symm,hac.symm,hbc.symm] at h ⊢
-    have pos : ∀ i, 0 < (A i).2 := by intro i; fin_cases i <;> simp [A,ha,hb,hc]
+      fin_cases i <;> fin_cases j <;> simp [A,hab,hab.symm] at h ⊢
+    have pos : ∀ i, 0 < (A i).2 := by intro i; fin_cases i <;> simp [A,ha,hb]
     apply ((family 1 B A inj pos).union fin).subset
     rintro t ⟨_, _, r, s, w, hr, hs, hw⟩
     have ar : r ^ 2 = (t - a.1) ^ 2 + a.2 := by simpa only [Nat.cast_one, one_mul] using hr.symm
@@ -60,11 +60,10 @@ theorem main : H1 → H2 → H3 → OMA.R_ErdosUlamProblem_erdos_ulam_problem_va
     by_cases eligible : ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*t).den.primeFactors.card ≤ 2
     · refine Or.inl ⟨eligible,?_⟩
       intro i
-      change Fin 3 at i
+      change Fin 2 at i
       fin_cases i
       · exact ⟨r,ar⟩
       · exact ⟨s,bs⟩
-      · exact ⟨w,cw⟩
     · exact Or.inr ⟨eligible, ⟨r, ar⟩, ⟨s, bs⟩, w, cw⟩
   · apply twisted a b c ha hb hc hab hac hbc d e hd he
     by_cases h : d = 1
