@@ -346,8 +346,8 @@ private theorem primary_side (s : Split t a) {p : ℕ} (hp : p.Prime) :
   · exact Or.inl (step s.v s.u (by rw [mul_comm]; exact hu) (Or.inr s.diff)
       (by rw [hi,hj]; exact pow_dvd_pow p h))
 
-private theorem cross_product (s : Split t a) (r : Split t b)
-    (same : ∀ p ∈ t.den.primeFactors, primary t p ∣ 2*s.u ↔ primary t p ∣ 2*r.u) :
+private theorem covered_product (s : Split t a) (r : Split t b)
+    (same : ∀ p ∈ t.den.primeFactors, primary t p ∣ 2*r.u ∨ primary t p ∣ 2*s.v) :
     (t.den : ℤ)^2 ∣ 2*r.u*s.v := by
   rw [← Nat.cast_pow, Int.natCast_dvd, Nat.dvd_iff_prime_pow_dvd_dvd]
   intro p k hp hk
@@ -361,15 +361,16 @@ private theorem cross_product (s : Split t a) (r : Split t b)
       ((hp.pow_dvd_iff_le_factorization (pow_ne_zero 2 t.den_nz)).mp hk))
   apply Int.natCast_dvd.mp
   apply sub.trans
-  rcases primary_side s hp with left | right
-  · exact dvd_mul_of_dvd_left ((same p mem).mp left) _
+  rcases same p mem with left | right
+  · exact dvd_mul_of_dvd_left left _
   · rw [mul_right_comm]
     exact dvd_mul_of_dvd_left right _
 
 private theorem proportional (s : Split t a) (r : Split t b)
     (same : ∀ p ∈ t.den.primeFactors, primary t p ∣ 2*s.u ↔ primary t p ∣ 2*r.u) :
     ∃ k : ℤ, (2*a.2)*r.u = k*s.u := by
-  obtain ⟨k,hk⟩ := cross_product s r same
+  obtain ⟨k,hk⟩ := covered_product s r (fun p hp =>
+    (primary_side s (Nat.mem_primeFactors.mp hp).1).imp (same p hp).mp id)
   refine ⟨k,?_⟩
   apply mul_left_cancel₀ (pow_ne_zero 2 (show (t.den:ℤ) ≠ 0 by exact_mod_cast t.den_nz))
   calc
@@ -522,8 +523,11 @@ private theorem mixed_bound (s : Split t a) (r : Split t b) (small : |r.u| ≤ |
 private def uniformSide (a b : ℤ × ℤ) : Set ℚ :=
   {t | (∃ s : Split t a, (t.den:ℤ)^2 ∣ 2*s.v) ∧ squareAt (integralPair b) t}
 
-private theorem finite_uniformSide (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
-    (uniformSide a b).Finite := by
+private def mixed (a b : ℤ × ℤ) : Set ℚ :=
+  {t | ∃ s : Split t a, ∃ r : Split t b, |r.u| ≤ |r.v| ∧ (t.den:ℤ)^2 ∣ 2*r.u*s.v}
+
+private theorem finite_mixed (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
+    (mixed a b).Finite := by
   let ks := Set.Icc (-(limit a b)) (limit a b) \ {0}
   let roots (k : ℤ) := (abscissaFrom a (2*a.2)) ''
     {z : ℚ | (denominatorPolynomial a b (2*a.2) k).IsRoot z}
@@ -534,11 +538,8 @@ private theorem finite_uniformSide (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a �
     exact ((denominatorPolynomial a b (2*a.2) k).finite_setOfPred_isRoot
       (denominatorPolynomial_ne_zero hab (mul_ne_zero (by decide) ha) hk.2)).image _
   apply finite.subset
-  rintro t ⟨⟨s,dv⟩,h⟩
-  obtain ⟨r,small⟩ := small_side h
-  obtain ⟨k,hk⟩ : (t.den:ℤ)^2 ∣ 2*r.u*s.v := by
-    rw [mul_right_comm]
-    exact dvd_mul_of_dvd_left dv _
+  rintro t ⟨s,r,small,dv⟩
+  obtain ⟨k,hk⟩ := dv
   have pos : 0 < (t.den:ℤ)^2 := pow_pos (by exact_mod_cast t.den_pos) _
   have bound : |k| ≤ limit a b := by
     have h := mixed_bound s r small
@@ -556,6 +557,15 @@ private theorem finite_uniformSide (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a �
       (by simpa only [zero, zero_mul] using rel)
   obtain ⟨z,hz,ht⟩ := candidate s r ha rel
   exact Set.mem_iUnion.mpr ⟨k,Set.mem_iUnion.mpr ⟨⟨abs_le.mp bound,kn⟩,z,hz,ht.symm⟩⟩
+
+private theorem finite_uniformSide (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
+    (uniformSide a b).Finite := by
+  apply (finite_mixed ha hb hab).subset
+  rintro t ⟨⟨s,dv⟩,h⟩
+  obtain ⟨r,small⟩ := small_side h
+  refine ⟨s,r,small,?_⟩
+  rw [mul_right_comm]
+  exact dvd_mul_of_dvd_left dv _
 
 private theorem all_primary (s : Split t a)
     (h : ∀ p ∈ t.den.primeFactors, primary t p ∣ 2*s.u) :
@@ -754,10 +764,449 @@ theorem finite_two_prime_triple (a b c : ℚ × ℚ)
   · exact h2
   · exact h3
 
+/-! ### Three varying primes
+
+Orient all three roots at the real place. Unless a mixed product belongs
+to one of the finite sets above, each pair of binary rows realizes 10, 01
+and 00 among the denominator primes. With at most three columns there is
+then exactly one 1 in each column. The other two signs can be reversed
+without changing the product of the three square roots.
+-/
+
+variable {c : ℤ × ℤ}
+
+private def turn (s : Split t a) : Split t a :=
+  ⟨-s.v,-s.u,by rw [neg_mul_neg,mul_comm,s.prod],by linarith only [s.diff]⟩
+
+private def row (s : Split t a) (p : ℕ) : Prop := primary t p ∣ 2*s.u
+
+private def separates (S : Finset ℕ) (P Q : ℕ → Prop) : Prop :=
+  (∃ p ∈ S, P p ∧ ¬ Q p) ∧ (∃ p ∈ S, Q p ∧ ¬ P p) ∧ (∃ p ∈ S, ¬ P p ∧ ¬ Q p)
+
+private def exceptional (a b : ℤ × ℤ) := mixed a b ∪ mixed b a
+
+private theorem finite_exceptional (ha : 0 < a.2) (hb : 0 < b.2) (ne : a ≠ b) :
+    (exceptional a b).Finite :=
+  (finite_mixed ha.ne' hb.ne' ne).union (finite_mixed hb.ne' ha.ne' ne.symm)
+
+private theorem separate_pair (s : Split t a) (r : Split t b)
+    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (away : t ∉ exceptional a b) :
+    separates t.den.primeFactors (row s) (row r) := by
+  refine ⟨?_,?_,?_⟩
+  · by_contra! bad
+    apply away
+    refine Or.inl ⟨s,r,hr,covered_product s r ?_⟩
+    intro p hp
+    exact (primary_side s (Nat.mem_primeFactors.mp hp).1).imp (bad p hp) id
+  · by_contra! bad
+    apply away
+    refine Or.inr ⟨r,s,hs,covered_product r s ?_⟩
+    intro p hp
+    exact (primary_side r (Nat.mem_primeFactors.mp hp).1).imp (bad p hp) id
+  · by_contra! bad
+    apply away
+    refine Or.inl ⟨turn s,r,hr,covered_product (turn s) r ?_⟩
+    intro p hp
+    by_cases h : row s p
+    · exact Or.inr (by simpa only [turn,mul_neg,dvd_neg] using (show primary t p ∣ 2*s.u from h))
+    · exact Or.inl (bad p hp h)
+
+private theorem disjoint_rows {S : Finset ℕ} {P Q : ℕ → Prop}
+    (small : S.card ≤ 3) (pair : separates S P Q) {p : ℕ} (hp : p ∈ S) (a : P p) (b : Q p) :
+    False := by
+  obtain ⟨⟨x,hx,px,nqx⟩,⟨y,hy,qy,npy⟩,z,hz,npz,nqz⟩ := pair
+  exact (not_lt.mpr small) (Finset.three_lt_card.mpr
+    ⟨p,hp,x,hx,y,hy,z,hz,fun e => nqx (e ▸ b),fun e => npy (e ▸ a),fun e => npz (e ▸ a),
+     fun e => npy (e ▸ px),fun e => npz (e ▸ px),fun e => nqz (e ▸ qy)⟩)
+
+private theorem single_one {S : Finset ℕ} {P Q R : ℕ → Prop} (small : S.card ≤ 3)
+    (ab : separates S P Q) (ac : separates S P R) (bc : separates S Q R)
+    {p : ℕ} (hp : p ∈ S) :
+    (P p ∧ ¬ Q p ∧ ¬ R p) ∨ (¬ P p ∧ Q p ∧ ¬ R p) ∨ (¬ P p ∧ ¬ Q p ∧ R p) := by
+  by_cases a : P p
+  · exact Or.inl ⟨a,disjoint_rows small ab hp a,disjoint_rows small ac hp a⟩
+  by_cases b : Q p
+  · exact Or.inr (Or.inl ⟨a,b,disjoint_rows small bc hp b⟩)
+  by_cases c : R p
+  · exact Or.inr (Or.inr ⟨a,b,c⟩)
+  obtain ⟨x,hx,px,_⟩ := ab.1
+  obtain ⟨y,hy,qy,_⟩ := ab.2.1
+  obtain ⟨z,hz,rz,_⟩ := ac.2.1
+  exact ((not_lt.mpr small) (Finset.three_lt_card.mpr
+    ⟨p,hp,x,hx,y,hy,z,hz,fun e => a (e ▸ px),fun e => b (e ▸ qy),fun e => c (e ▸ rz),
+      fun e => disjoint_rows small ab hy (e ▸ px) qy,
+      fun e => disjoint_rows small ac hz (e ▸ px) rz,
+      fun e => disjoint_rows small bc hz (e ▸ qy) rz⟩)).elim
+
+/- The product of the signed roots has a common cubic principal part
+at every denominator prime and at the real place. Work with eight
+times the expansion in u,v to treat the prime 2 without exceptions. -/
+
+private def piece (s : Split t a) (r : Split t b) (q : Split t c) : ℤ :=
+  s.u*r.v*(q.v-s.v) + a.2*(t.den:ℤ)^2*(r.v-2*t.num)
+
+private def remainder3 (s : Split t a) (r : Split t b) (q : Split t c) : ℤ :=
+  4*((s.u+s.v)*(r.u+r.v)*(q.u+q.v) -
+    8*(t.num-a.1*t.den)*(t.num-b.1*t.den)*(t.num-c.1*t.den) -
+    4*(a.2+b.2+c.2)*t.num*(t.den:ℤ)^2)
+
+private theorem expansion (s : Split t a) (r : Split t b) (q : Split t c) :
+    remainder3 s r q = 8*piece s r q + 8*piece r q s + 8*piece q s r + 8*s.u*r.u*q.u := by
+  have form {a b c : ℤ × ℤ} (s : Split t a) (r : Split t b) (q : Split t c) :
+      piece s r q = s.u*r.v*q.v-2*t.num*(a.2*(t.den:ℤ)^2) := by
+    unfold piece
+    rw [← s.prod]
+    ring
+  have eq : 8*(t.num-a.1*t.den)*(t.num-b.1*t.den)*(t.num-c.1*t.den) =
+      (s.v-s.u)*(r.v-r.u)*(q.v-q.u) := by rw [s.diff,r.diff,q.diff]; ring
+  rw [remainder3,eq,form,form,form]
+  ring
+
+private theorem v_dvd {P : ℤ} (s : Split t a) (hd : P ∣ (t.den:ℤ))
+    (hu : P^2 ∣ 2*s.u) : P ∣ 2*(s.v-2*t.num) := by
+  have eq : 2*(s.v-2*t.num) = 2*s.u - 4*a.1*t.den := by linear_combination 2*s.diff
+  rw [eq]
+  exact dvd_sub ((dvd_pow_self P (by decide : 2 ≠ 0)).trans hu) (dvd_mul_of_dvd_right hd _)
+
+private theorem piece_dvd {P : ℤ} (s : Split t a) (r : Split t b) (q : Split t c)
+    (hd : P ∣ (t.den:ℤ)) (hs : P^2 ∣ 2*s.u) (hr : P^2 ∣ 2*r.u) (hq : P^2 ∣ 2*q.u) :
+    P^3 ∣ 8*piece s r q := by
+  have diff : P ∣ 2*(q.v-s.v) := by
+    rw [show 2*(q.v-s.v) = 2*(q.v-2*t.num)-2*(s.v-2*t.num) by ring]
+    exact dvd_sub (v_dvd q hd hq) (v_dvd s hd hs)
+  have eq : 8*piece s r q =
+      (2*s.u)*(2*(q.v-s.v))*(2*r.v) + (t.den:ℤ)^2*(2*(r.v-2*t.num))*(4*a.2) := by
+    unfold piece
+    ring
+  rw [eq,show P^3 = P^2*P by ring]
+  exact dvd_add (dvd_mul_of_dvd_left (mul_dvd_mul hs diff) _)
+    (dvd_mul_of_dvd_left (mul_dvd_mul (pow_dvd_pow_of_dvd hd 2) (v_dvd r hd hr)) _)
+
+private theorem remainder_dvd {P : ℤ} (s : Split t a) (r : Split t b) (q : Split t c)
+    (hd : P ∣ (t.den:ℤ)) (hs : P^2 ∣ 2*s.u) (hr : P^2 ∣ 2*r.u) (hq : P^2 ∣ 2*q.u) :
+    P^3 ∣ remainder3 s r q := by
+  rw [expansion]
+  apply dvd_add (dvd_add (dvd_add (piece_dvd s r q hd hs hr hq)
+    (piece_dvd r q s hd hr hq hs)) (piece_dvd q s r hd hq hs hr))
+  have le : P ∣ P^2 := dvd_pow_self _ (by decide)
+  rw [show 8*s.u*r.u*q.u = (2*s.u)*(2*r.u)*(2*q.u) by ring, show P^3 = P*P*P by ring]
+  exact mul_dvd_mul (mul_dvd_mul (le.trans hs) (le.trans hr)) (le.trans hq)
+
+private theorem row_turn (s : Split t a) {p : ℕ} (hp : p.Prime) (h : ¬ row s p) :
+    row (turn s) p := by
+  have other := (primary_side s hp).resolve_left h
+  simpa only [row,turn,mul_neg,dvd_neg] using other
+
+private theorem even_signs (s : Split t a) (r : Split t b) (q : Split t c)
+    (small : t.den.primeFactors.card ≤ 3)
+    (ab : separates t.den.primeFactors (row s) (row r))
+    (ac : separates t.den.primeFactors (row s) (row q))
+    (bc : separates t.den.primeFactors (row r) (row q)) :
+    (t.den:ℤ)^3 ∣ remainder3 s r q := by
+  rw [← Nat.cast_pow, Int.natCast_dvd, Nat.dvd_iff_prime_pow_dvd_dvd]
+  intro p k hp hk
+  by_cases zero : k = 0
+  · simp [zero]
+  have pd : p ∣ t.den^3 := (dvd_pow_self p zero).trans hk
+  have mem := Nat.mem_primeFactors.mpr ⟨hp,hp.dvd_of_dvd_pow pd,t.den_nz⟩
+  let e := t.den.factorization p
+  let P : ℤ := (p:ℤ)^e
+  have hd : P ∣ (t.den:ℤ) := by
+    have hh : p^e ∣ t.den := (hp.pow_dvd_iff_le_factorization t.den_nz).mpr le_rfl
+    unfold P
+    exact_mod_cast hh
+  have form (m : ℕ) : (t.den^m).factorization p = e*m := by
+    rw [Nat.factorization_pow,Finsupp.smul_apply,smul_eq_mul,mul_comm]
+  have pr : primary t p = P^2 := by
+    unfold primary
+    rw [form,Nat.cast_pow,pow_mul]
+  have le : k ≤ e*3 := by
+    rw [← form]
+    exact (hp.pow_dvd_iff_le_factorization (pow_ne_zero 3 t.den_nz)).mp hk
+  have sub : ((p^k:ℕ):ℤ) ∣ P^3 := by
+    rw [Nat.cast_pow,show P^3 = (p:ℤ)^(e*3) by rw [pow_mul]]
+    exact pow_dvd_pow _ le
+  have local_dvd (f : Split t a) (g : Split t b) (h : Split t c)
+      (hf : row f p) (hg : row g p) (hh : row h p) : P^3 ∣ remainder3 f g h := by
+    unfold row at hf hg hh
+    rw [pr] at hf hg hh
+    exact remainder_dvd f g h hd hf hg hh
+  apply Int.natCast_dvd.mp
+  apply sub.trans
+  rcases single_one small ab ac bc mem with ⟨hs,hr,hq⟩ | ⟨hs,hr,hq⟩ | ⟨hs,hr,hq⟩
+  · rw [show remainder3 s r q = remainder3 s (turn r) (turn q) by simp only [remainder3,turn]; ring]
+    exact local_dvd _ _ _ hs (row_turn r hp hr) (row_turn q hp hq)
+  · rw [show remainder3 s r q = remainder3 (turn s) r (turn q) by simp only [remainder3,turn]; ring]
+    exact local_dvd _ _ _ (row_turn s hp hs) hr (row_turn q hp hq)
+  · rw [show remainder3 s r q = remainder3 (turn s) (turn r) q by simp only [remainder3,turn]; ring]
+    exact local_dvd _ _ _ (row_turn s hp hs) (row_turn r hp hr) hq
+
+private def size3 (a : ℤ × ℤ) := |a.2| + 1 + 2*|a.1|
+
+private theorem side_bounds (s : Split t a) (h : |s.u| ≤ |s.v|) :
+    |s.u| ≤ size3 a * t.den ∧ |s.v-2*t.num| ≤ size3 a * t.den := by
+  have top : |s.u| ≤ (|a.2|+1)*(t.den:ℤ) := by
+    apply le_of_sq_le_sq _ (by positivity)
+    calc
+      |s.u|^2 ≤ |s.u| * |s.v| := by rw [sq]; exact mul_le_mul_of_nonneg_left h (abs_nonneg _)
+      _ = |a.2| * (t.den:ℤ)^2 := by
+        rw [← abs_mul,s.prod,abs_mul,abs_of_nonneg (sq_nonneg (t.den:ℤ))]
+      _ ≤ _ := by
+        rw [mul_pow]
+        exact mul_le_mul_of_nonneg_right (by nlinarith [abs_nonneg a.2]) (sq_nonneg _)
+  unfold size3
+  rw [add_mul]
+  refine ⟨top.trans (le_add_of_nonneg_right (by positivity)),?_⟩
+  rw [show s.v-2*t.num = s.u-2*a.1*t.den by linear_combination s.diff]
+  apply (abs_sub _ _).trans
+  rw [abs_mul,abs_mul,abs_of_pos (by decide : (0:ℤ)<2),
+      abs_of_nonneg (Int.natCast_nonneg t.den)]
+  exact add_le_add top le_rfl
+
+private def pieceLimit (a b c : ℤ × ℤ) :=
+  limit b a * (size3 c + size3 a) + |a.2| * size3 b
+
+private theorem piece_bound (s : Split t a) (r : Split t b) (q : Split t c)
+    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (hq : |q.u| ≤ |q.v|) :
+    |piece s r q| ≤ pieceLimit a b c * (t.den:ℤ)^3 := by
+  have small := mixed_bound r s hs
+  rw [mul_assoc,abs_mul,abs_of_pos (by decide : (0:ℤ)<2)] at small
+  have mix : |s.u*r.v| ≤ limit b a * (t.den:ℤ)^2 := by linarith [abs_nonneg (s.u*r.v)]
+  have diff : |q.v-s.v| ≤ (size3 c + size3 a)*(t.den:ℤ) := by
+    rw [show q.v-s.v = (q.v-2*t.num)-(s.v-2*t.num) by ring,add_mul]
+    exact (abs_sub _ _).trans (add_le_add (side_bounds q hq).2 (side_bounds s hs).2)
+  unfold piece
+  apply (abs_add_le _ _).trans
+  rw [abs_mul (s.u*r.v), abs_mul (a.2*(t.den:ℤ)^2), abs_mul a.2,abs_of_nonneg (sq_nonneg (t.den:ℤ))]
+  apply (add_le_add (mul_le_mul mix diff (abs_nonneg _) ((abs_nonneg _).trans mix))
+    (mul_le_mul_of_nonneg_left (side_bounds r hr).2 (by positivity : 0 ≤ |a.2| * (t.den:ℤ)^2))).trans
+  unfold pieceLimit
+  exact le_of_eq (by ring)
+
+private def cubicLimit (a b c : ℤ × ℤ) :=
+  8*(pieceLimit a b c + pieceLimit b c a + pieceLimit c a b + size3 a * size3 b * size3 c)
+
+private theorem remainder_bound (s : Split t a) (r : Split t b) (q : Split t c)
+    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (hq : |q.u| ≤ |q.v|) :
+    |remainder3 s r q| ≤ cubicLimit a b c * (t.den:ℤ)^3 := by
+  have scale {x y : ℤ} (le : |x| ≤ y) : |8*x| ≤ 8*y := by
+    rw [abs_mul,abs_of_pos (by decide : (0:ℤ)<8)]
+    exact mul_le_mul_of_nonneg_left le (by decide)
+  have prod : |s.u*r.u*q.u| ≤ size3 a*t.den*(size3 b*t.den)*(size3 c*t.den) := by
+    rw [abs_mul,abs_mul]
+    have A := (side_bounds s hs).1
+    have B := (side_bounds r hr).1
+    have C := (side_bounds q hq).1
+    have ab := mul_le_mul A B (abs_nonneg _) ((abs_nonneg _).trans A)
+    exact mul_le_mul ab C (abs_nonneg _) ((by positivity : 0 ≤ |s.u| * |r.u|).trans ab)
+  have join {x y p q : ℤ} (hx : |x| ≤ p) (hy : |y| ≤ q) : |x+y| ≤ p+q :=
+    (abs_add_le _ _).trans (add_le_add hx hy)
+  rw [expansion,show 8*s.u*r.u*q.u = 8*(s.u*r.u*q.u) by ring]
+  apply (join (join (join (scale (piece_bound s r q hs hr hq))
+    (scale (piece_bound r q s hr hq hs))) (scale (piece_bound q s r hq hs hr))) (scale prod)).trans
+  unfold cubicLimit
+  exact le_of_eq (by ring)
+
+/- With the quotient fixed the points are roots of a single polynomial.
+It cannot vanish identically: a positive distance quadratic is irreducible,
+and its multiplicity in a product of three distinct such quadratics is one. -/
+
+private noncomputable def axisX (a : ℤ × ℤ) : ℚ[X] := X - C (a.1:ℚ)
+
+private noncomputable def distanceQ (a : ℤ × ℤ) : ℚ[X] := (axisX a)^2 + C (a.2:ℚ)
+
+private theorem distance_monic (a : ℤ × ℤ) : (distanceQ a).Monic := by
+  unfold distanceQ axisX
+  apply ((monic_X_sub_C (a.1:ℚ)).pow 2).add_of_left
+  rw [degree_pow,degree_X_sub_C]
+  exact degree_C_le.trans_lt (by norm_num)
+
+private theorem distance_degree (a : ℤ × ℤ) : (distanceQ a).natDegree = 2 := by
+  unfold distanceQ axisX
+  have deg : ((X - C (a.1:ℚ))^2).natDegree = 2 := by rw [natDegree_pow,natDegree_X_sub_C]
+  rw [natDegree_add_eq_left_of_natDegree_lt (by rw [natDegree_C, deg]; decide),deg]
+
+private theorem distance_prime (ha : 0 < a.2) : Prime (distanceQ a) := by
+  apply Irreducible.prime
+  apply irreducible_of_degree_le_three_of_not_isRoot
+  · rw [distance_degree]; decide
+  intro x hx
+  simp only [IsRoot.def,distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C] at hx
+  exact (add_pos_of_nonneg_of_pos (sq_nonneg (x-(a.1:ℚ)))
+    (by exact_mod_cast ha : 0 < (a.2:ℚ))).ne' hx
+
+private theorem distance_not_dvd (ne : a ≠ b) : ¬ distanceQ a ∣ distanceQ b := by
+  intro dvd
+  have eq := eq_of_monic_of_dvd_of_natDegree_le (distance_monic a) (distance_monic b) dvd
+    (by rw [distance_degree,distance_degree])
+  have h (z : ℚ) := congrArg (Polynomial.eval z) eq
+  simp only [distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C] at h
+  have e : (a.1:ℚ) = b.1 := by linarith only [h 0,h 1]
+  have f : (a.2:ℚ) = b.2 := by
+    have hz := h 0
+    rw [e] at hz
+    linarith only [hz]
+  exact ne (Prod.ext (by exact_mod_cast e) (by exact_mod_cast f))
+
+private noncomputable def cubic (a b c : ℤ × ℤ) (k : ℤ) : ℚ[X] :=
+  axisX a * axisX b * axisX c + C (((a.2:ℚ)+b.2+c.2)/2)*X + C ((k:ℚ)/32)
+
+private noncomputable def testPolynomial (a b c : ℤ × ℤ) (k : ℤ) :=
+  distanceQ a * distanceQ b * distanceQ c - (cubic a b c k)^2
+
+private theorem test_nonzero (ha : 0 < a.2) (hab : a ≠ b) (hac : a ≠ c) (k : ℤ) :
+    testPolynomial a b c k ≠ 0 := by
+  intro zero
+  have eq := sub_eq_zero.mp zero
+  have pr := distance_prime ha
+  have dvd : distanceQ a ∣ cubic a b c k := by
+    apply pr.dvd_of_dvd_pow (n:=2)
+    rw [← eq,mul_assoc]
+    exact dvd_mul_right _ _
+  obtain ⟨w,hw⟩ := dvd
+  have cancel : distanceQ b * distanceQ c = distanceQ a * w^2 := by
+    apply mul_left_cancel₀ pr.ne_zero
+    rw [← mul_assoc,eq,hw]
+    ring
+  exact (pr.dvd_or_dvd (show distanceQ a ∣ distanceQ b * distanceQ c from ⟨_,cancel⟩)).elim
+    (distance_not_dvd hab) (distance_not_dvd hac)
+
+private def ordinate (s : Split t a) : ℚ := ((s.u:ℚ)+s.v)/(2*t.den)
+
+private theorem ordinate_sq (s : Split t a) : (distanceQ a).eval t = (ordinate s)^2 := by
+  have rel : ((s.u:ℚ)+s.v)^2 = 4*((t.num:ℚ)-a.1*t.den)^2 + 4*(a.2:ℚ)*(t.den:ℚ)^2 := by
+    have eq : (s.u+s.v)^2 = 4*(t.num-a.1*t.den)^2 + 4*a.2*(t.den:ℤ)^2 := by
+      rw [show 4*(t.num-a.1*t.den)^2 = (s.v-s.u)^2 by rw [s.diff]; ring]
+      linear_combination 4*s.prod
+    exact_mod_cast eq
+  rw [← t.den_mul_eq_num] at rel
+  have nz : (t.den:ℚ) ≠ 0 := by exact_mod_cast t.den_nz
+  simp only [distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C,ordinate]
+  field_simp
+  linarith only [rel]
+
+private theorem cubic_value (s : Split t a) (r : Split t b) (q : Split t c) {k : ℤ}
+    (hk : remainder3 s r q = (t.den:ℤ)^3*k) :
+    (cubic a b c k).eval t = ordinate s * ordinate r * ordinate q := by
+  have rel : 4*(((s.u:ℚ)+s.v)*(r.u+r.v)*(q.u+q.v) -
+      8*(t.num-(a.1:ℚ)*t.den)*(t.num-(b.1:ℚ)*t.den)*(t.num-(c.1:ℚ)*t.den) -
+      4*((a.2:ℚ)+b.2+c.2)*t.num*(t.den:ℚ)^2) = (t.den:ℚ)^3*k := by
+    unfold remainder3 at hk
+    exact_mod_cast hk
+  rw [← t.den_mul_eq_num] at rel
+  have nz : (t.den:ℚ) ≠ 0 := by exact_mod_cast t.den_nz
+  simp only [cubic,axisX,eval_add,eval_mul,eval_sub,eval_C,eval_X,ordinate]
+  field_simp
+  linarith only [rel]
+
+/-- Three positive, distinct integral distance quadratics suffice for a
+denominator supported on any three primes. Neither their values nor their
+exponents are fixed. -/
+theorem finite_integral_three (a b c : ℤ × ℤ)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    {t : ℚ | t.den.primeFactors.card ≤ 3 ∧ squareAt (integralPair a) t ∧
+        squareAt (integralPair b) t ∧ squareAt (integralPair c) t}.Finite := by
+  let ks := Set.Icc (-(cubicLimit a b c)) (cubicLimit a b c)
+  let roots (k : ℤ) := {t : ℚ | (testPolynomial a b c k).IsRoot t}
+  have fin : (⋃ k ∈ ks, roots k).Finite := by
+    apply (Set.finite_Icc _ _).biUnion
+    intro k _
+    exact (testPolynomial a b c k).finite_setOfPred_isRoot (test_nonzero ha hab hac k)
+  apply ((finite_exceptional ha hb hab).union ((finite_exceptional ha hc hac).union
+    ((finite_exceptional hb hc hbc).union fin))).subset
+  rintro t ⟨small,aa,bb,cc⟩
+  by_cases eab : t ∈ exceptional a b
+  · exact Or.inl eab
+  refine Or.inr ?_
+  by_cases eac : t ∈ exceptional a c
+  · exact Or.inl eac
+  refine Or.inr ?_
+  by_cases ebc : t ∈ exceptional b c
+  · exact Or.inl ebc
+  obtain ⟨s,hs⟩ := small_side aa
+  obtain ⟨r,hr⟩ := small_side bb
+  obtain ⟨q,hq⟩ := small_side cc
+  obtain ⟨k,hk⟩ := even_signs s r q small (separate_pair s r hs hr eab)
+    (separate_pair s q hs hq eac) (separate_pair r q hr hq ebc)
+  have pos : 0 < (t.den:ℤ)^3 := pow_pos (by exact_mod_cast t.den_pos) _
+  have bound : |k| ≤ cubicLimit a b c := by
+    have h := remainder_bound s r q hs hr hq
+    rw [hk,abs_mul,abs_of_pos pos,mul_comm _ |k|] at h
+    exact le_of_mul_le_mul_right h pos
+  refine Or.inr (Set.mem_iUnion.mpr ⟨k,Set.mem_iUnion.mpr ⟨abs_le.mp bound,?_⟩⟩)
+  change (testPolynomial a b c k).eval t = 0
+  rw [testPolynomial,eval_sub,eval_mul,eval_mul,eval_pow,ordinate_sq s,ordinate_sq r,
+      ordinate_sq q,cubic_value s r q hk]
+  ring
+
+private theorem rational_three (a b c : ℚ × ℚ)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    {t : ℚ | t.den.primeFactors.card ≤ 3 ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
+  let A : Fin 3 → ℚ × ℚ := ![a,b,c]
+  have pos : ∀ i, 0 < (A i).2 := by intro i; fin_cases i <;> simp [A,ha,hb,hc]
+  have inj : Function.Injective A := by
+    intro i j h
+    fin_cases i <;> fin_cases j <;> simp [A,hab,hac,hbc,hab.symm,hac.symm,hbc.symm] at h ⊢
+  obtain ⟨m,hm,Z,hZ⟩ := integral_family A
+  have mn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
+  have zp (i : Fin 3) : 0 < (Z i).2 := by
+    have e : ((Z i).2:ℚ) = (m:ℚ)^2*(A i).2 := congrArg Prod.snd (hZ i)
+    exact_mod_cast (e.symm ▸ mul_pos (sq_pos_of_ne_zero mn) (pos i) : 0 < ((Z i).2:ℚ))
+  have zi : Function.Injective Z := by
+    intro i j eq
+    apply inj
+    apply dilate_inj hm
+    rw [← hZ i,← hZ j,eq]
+  have f := finite_integral_three (Z 0) (Z 1) (Z 2) (zp _) (zp _) (zp _)
+    (zi.ne (by decide)) (zi.ne (by decide)) (zi.ne (by decide))
+  have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
+  apply (f.preimage mi.injOn).subset
+  rintro t ⟨small,x,y,z⟩
+  have dv : ((m:ℚ)*t).den ∣ t.den := by simpa using Rat.mul_den_dvd (m:ℚ) t
+  refine ⟨le_trans (Finset.card_le_card (Nat.primeFactors_mono dv t.den_nz)) small,?_⟩
+  rw [hZ,hZ,hZ]
+  exact ⟨dilate_square m x,dilate_square m y,dilate_square m z⟩
+
+/-- Three fixed distance quadratics suffice for three varying primes.
+The positive integer multiplier may be chosen separately at each point,
+provided it is bounded uniformly. -/
+theorem finite_three_prime_triple (a b c : ℚ × ℚ)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (B : ℕ) :
+    {t : ℚ | sparse 2 B t ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
+  let T (m : ℕ) := {t : ℚ | ((m:ℚ)*t).den.primeFactors.card ≤ 3 ∧
+    squareAt a t ∧ squareAt b t ∧ squareAt c t}
+  have finite : (⋃ m ∈ Set.Icc 1 B, T m).Finite := by
+    apply (Set.finite_Icc _ _).biUnion
+    intro m hm
+    have pos : 0 < m := hm.1
+    have mn : (m:ℚ) ≠ 0 := by exact_mod_cast pos.ne'
+    have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
+    have di := dilate_inj pos
+    have f := rational_three (dilate m a) (dilate m b) (dilate m c)
+      (mul_pos (sq_pos_of_ne_zero mn) ha) (mul_pos (sq_pos_of_ne_zero mn) hb)
+      (mul_pos (sq_pos_of_ne_zero mn) hc) (di.ne hab) (di.ne hac) (di.ne hbc)
+    apply (f.preimage mi.injOn).subset
+    rintro t ⟨small,x,y,z⟩
+    exact ⟨small,dilate_square m x,dilate_square m y,dilate_square m z⟩
+  apply finite.subset
+  rintro t ⟨⟨m,hm,hB,small⟩,points⟩
+  exact Set.mem_iUnion.mpr ⟨m,Set.mem_iUnion.mpr ⟨⟨hm,hB⟩,small,points⟩⟩
+
 end SolymosiDeZeeuw.PrimeSupport
 
 -- Credit: @er3s56.
 theorem OMA.solution : OMA.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_zeeuw_R1_H1_R3_H2_R1.H3 := by
   intro n B A inj pos
-  exact SolymosiDeZeeuw.PrimeSupport.finite_sparse_family A (fun i => (pos i).ne') inj n
-    (by rw [Fintype.card_fin]; exact Nat.lt_succ_self _) B
+  by_cases h : n = 2
+  · subst n
+    change Fin 3 → ℚ × ℚ at A
+    apply (SolymosiDeZeeuw.PrimeSupport.finite_three_prime_triple (A 0) (A 1) (A 2)
+      (pos 0) (pos 1) (pos 2) (inj.ne (by decide)) (inj.ne (by decide))
+      (inj.ne (by decide)) B).subset
+    rintro t ⟨small,points⟩
+    exact ⟨small,points 0,points 1,points 2⟩
+  · exact SolymosiDeZeeuw.PrimeSupport.finite_sparse_family A (fun i => (pos i).ne') inj n
+      (by rw [Fintype.card_fin,if_neg h]; exact Nat.lt_succ_self _) B
