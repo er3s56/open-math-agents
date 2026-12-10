@@ -5,8 +5,8 @@ import Mathlib
 # Bounded prime support in the simultaneous quadratic system
 
 Separate the nontrivial square-class twists. In the untwisted system three
-square conditions handle any six primes in the denominator after bounded
-scaling, including after inversion about a common square point.
+square conditions allow six varying denominator primes, or seven in any
+fixed bounded interval, including in reciprocal coordinates.
 Credit: @er3s56.
 -/
 
@@ -23,24 +23,25 @@ def H1 : Prop :=
         q a t = (d : ℚ) * r ^ 2 ∧ q b t = (e : ℚ) * s ^ 2 ∧
         q c t = (d : ℚ) * (e : ℚ) * w ^ 2}.Finite
 
-/-- Remaining points after removing all tests with at most six distinct
-denominator primes in a finite family of reciprocal coordinates. -/
+/-- Uncovered points for the untwisted triple, allowing one extra
+denominator prime on the bounded part of each coordinate. -/
 def H2 : Prop :=
   ∀ a b c : ℚ × ℚ, 0 < a.2 → 0 < b.2 → 0 < c.2 → a ≠ b → a ≠ c → b ≠ c →
     let sq (x : ℚ × ℚ) (t : ℚ) := ∃ r : ℚ, r ^ 2 = (t - x.1) ^ 2 + x.2
-    let small (B : ℕ) (t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*t).den.primeFactors.card ≤ 6
-    ∃ (B : ℕ) (U : Finset ℚ), (∀ s ∈ U, sq a s ∧ sq b s ∧ sq c s) ∧
-      {t : ℚ | ¬ (small B t ∨ ∃ s ∈ U, small B (t-s)⁻¹) ∧ sq a t ∧ sq b t ∧ sq c t}.Finite
+    let test (H x : ℚ) := x.den.primeFactors.card + 1 < 8 ∨ (x.den.primeFactors.card < 8 ∧ |x| ≤ H)
+    let small (B : ℕ) (H t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test H ((m:ℚ)*t)
+    ∃ (B : ℕ) (H : ℚ) (U : Finset ℚ), (∀ s ∈ U, sq a s ∧ sq b s ∧ sq c s) ∧
+      {t : ℚ | ¬ (small B H t ∨ ∃ s ∈ U, small B H (t-s)⁻¹) ∧ sq a t ∧ sq b t ∧ sq c t}.Finite
 
-/-- Three distinct distance conditions suffice for three through six primes.
-For n+1 primes outside this interval we use max(2, 2^n) conditions.
-The bound applies to the original coordinate or the reciprocal of its
-difference with any of finitely many common square points. -/
+/-- With r = n+1 positive distance quadratics, allow 2^r−2 varying
+denominator primes everywhere, or 2^r−1 within a bounded interval.
+The coordinate and the bounded multiplier may vary from point to point. -/
 def H3 : Prop :=
-  ∀ n B : ℕ, ∀ A : Fin ((if 2 ≤ n ∧ n ≤ 5 then 2 else max 1 (2^n-1))+1) → ℚ × ℚ,
-    Function.Injective A → (∀ i, 0 < (A i).2) →
+  ∀ n B : ℕ, ∀ H : ℚ, ∀ A : Fin (n+1) → ℚ × ℚ, Function.Injective A → (∀ i, 0 < (A i).2) →
     ∀ U : Finset ℚ, (∀ s ∈ U, ∀ i, ∃ r : ℚ, r ^ 2 = (s - (A i).1) ^ 2 + (A i).2) →
-    let small (t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*t).den.primeFactors.card ≤ n+1
+    let test (x : ℚ) := x.den.primeFactors.card + 1 < 2^(n+1) ∨
+      (x.den.primeFactors.card < 2^(n+1) ∧ |x| ≤ H)
+    let small (t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test ((m:ℚ)*t)
     {t : ℚ | (small t ∨ ∃ s ∈ U, small (t-s)⁻¹) ∧
       ∀ i, ∃ r : ℚ, r ^ 2 = (t - (A i).1) ^ 2 + (A i).2}.Finite
 
@@ -50,7 +51,7 @@ theorem main : H1 → H2 → H3 → OMA.R_ErdosUlamProblem_erdos_ulam_problem_va
   intro d e hd he
   by_cases same : d = 1 ∧ e = 1
   · obtain ⟨rfl, rfl⟩ := same
-    obtain ⟨B,U,base,fin⟩ := outside a b c ha hb hc hab hac hbc
+    obtain ⟨B,H,U,base,fin⟩ := outside a b c ha hb hc hab hac hbc
     let A : Fin 3 → ℚ × ℚ := ![a,b,c]
     have inj : Function.Injective A := by
       intro i j h
@@ -62,12 +63,14 @@ theorem main : H1 → H2 → H3 → OMA.R_ErdosUlamProblem_erdos_ulam_problem_va
       · exact (base s hs).1
       · exact (base s hs).2.1
       · exact (base s hs).2.2
-    apply ((family 5 B A inj pos U centers).union fin).subset
+    apply ((family 2 B H A inj pos U centers).union fin).subset
     rintro t ⟨_, _, r, s, w, hr, hs, hw⟩
     have ar : r ^ 2 = (t - a.1) ^ 2 + a.2 := by simpa only [Nat.cast_one, one_mul] using hr.symm
     have bs : s ^ 2 = (t - b.1) ^ 2 + b.2 := by simpa only [Nat.cast_one, one_mul] using hs.symm
     have cw : w ^ 2 = (t - c.1) ^ 2 + c.2 := by simpa only [Nat.cast_one, one_mul] using hw.symm
-    let small (u : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ((m:ℚ)*u).den.primeFactors.card ≤ 6
+    let test (x : ℚ) := x.den.primeFactors.card + 1 < 8 ∨
+      (x.den.primeFactors.card < 8 ∧ |x| ≤ H)
+    let small (u : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test ((m:ℚ)*u)
     by_cases eligible : small t ∨ ∃ s ∈ U, small (t-s)⁻¹
     · refine Or.inl ⟨eligible,?_⟩
       intro i
