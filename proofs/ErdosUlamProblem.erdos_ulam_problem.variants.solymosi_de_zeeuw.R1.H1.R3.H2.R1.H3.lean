@@ -1,105 +1,14 @@
 import OMAReductions.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_zeeuw_R1_H1_R3_H2_R1
 import Mathlib
 
-/-!
-# Prime-power denominators in simultaneous rational distance equations
-
-The prime and its exponent both vary. Casting the two factors of a difference
-of squares as divisors of a prime power forces one factor to divide a fixed
-integer. For two different quadratics this gives a finite list of nonzero
-polynomials of degree at most two satisfied by the denominator.
--/
-
 namespace SolymosiDeZeeuw.PrimePower
-
-open Polynomial Set
-
-/-- The denominator 1 is included by taking exponent zero. -/
-def singlePrime (d : ℕ) : Prop := ∃ p e : ℕ, p.Prime ∧ d = p^e
-
-private theorem comparable {d a b : ℕ} (hd : singlePrime d) (ha : a ∣ d) (hb : b ∣ d) :
-    a ∣ b ∨ b ∣ a := by
-  obtain ⟨p,e,hp,rfl⟩ := hd
-  obtain ⟨i,_,rfl⟩ := (Nat.dvd_prime_pow hp).mp ha
-  obtain ⟨j,_,rfl⟩ := (Nat.dvd_prime_pow hp).mp hb
-  rcases le_total i j with h | h
-  · exact Or.inl (pow_dvd_pow p h)
-  · exact Or.inr (pow_dvd_pow p h)
-
-private theorem singlePrime_of_dvd {d m : ℕ} (h : m ∣ d) (hd : singlePrime d) :
-    singlePrime m := by
-  obtain ⟨p,e,hp,rfl⟩ := hd
-  obtain ⟨j,_,hj⟩ := (Nat.dvd_prime_pow hp).mp h
-  exact ⟨p,j,hp,hj⟩
-
-private theorem divides_fixed {u v : ℤ} {D : ℕ} (hh : u ∣ v*(D : ℤ)) :
-    u ∣ v*(Int.gcd u D : ℤ) := by
-  rw [Int.gcd_eq_gcd_ab, mul_add]
-  apply dvd_add
-  · exact dvd_mul_of_dvd_right (dvd_mul_right u _) _
-  · rw [← mul_assoc]
-    exact dvd_mul_of_dvd_left hh _
-
-private theorem fixed_factor {X Y B : ℤ} {d : ℕ} (hd : singlePrime d)
-    (hcop : IsCoprime X (d : ℤ)) (h : Y^2=X^2+B*(d:ℤ)^2) :
-    ∃ k : ℤ, k ∣ 2*B ∧ k*(2*X+k)=B*(d:ℤ)^2 := by
-  let D := d^2
-  have hD : singlePrime D := by
-    obtain ⟨p,e,hp,he⟩ := hd
-    exact ⟨p,e*2,hp,by simp [D,he,pow_mul]⟩
-  let f := Y-X
-  let g := Y+X
-  have prod : f*g = B*(D:ℤ) := by dsimp [f,g,D]; nlinarith only [h]
-  have cop : IsCoprime X (D:ℤ) := by simpa [D] using hcop.pow_right (n := 2)
-  have bound (a b : ℤ) (hab : (Int.gcd a D) ∣ (Int.gcd b D))
-      (ab : a*b=B*(D:ℤ)) (diff : b-a=2*X ∨ a-b=2*X) : a ∣ 2*B := by
-    let G : ℤ := Int.gcd a D
-    have ga : G ∣ a := Int.gcd_dvd_left _ _
-    have gb : G ∣ b := (show (Int.gcd a D : ℤ) ∣ (Int.gcd b D : ℤ) by exact_mod_cast hab).trans
-      (Int.gcd_dvd_left _ _)
-    have gd : G ∣ (D:ℤ) := Int.gcd_dvd_right _ _
-    have gx : G ∣ 2*X := diff.elim (fun hg => hg ▸ dvd_sub gb ga) (fun hg => hg ▸ dvd_sub ga gb)
-    have gtwo : G ∣ 2 := (cop.of_isCoprime_of_dvd_right gd).symm.dvd_of_dvd_mul_right gx
-    have adv := divides_fixed (show a ∣ B*(D:ℤ) from ⟨b,ab.symm⟩)
-    exact adv.trans (by simpa only [mul_comm B] using mul_dvd_mul_left B gtwo)
-  have hf : Int.gcd f D ∣ D := by exact_mod_cast Int.gcd_dvd_right f (D:ℤ)
-  have hg : Int.gcd g D ∣ D := by exact_mod_cast Int.gcd_dvd_right g (D:ℤ)
-  have diff : g-f=2*X := by dsimp [f,g]; ring
-  rcases comparable hD hf hg with hfg | hgf
-  · refine ⟨f,bound f g hfg prod (Or.inl diff),?_⟩
-    dsimp [f]
-    nlinarith only [h]
-  · refine ⟨-g, neg_dvd.mpr (bound g f hgf ((mul_comm g f).trans prod) (Or.inr diff)),?_⟩
-    dsimp [g]
-    nlinarith only [h]
+open Set Polynomial
 
 def squareAt (a : ℚ × ℚ) (t : ℚ) : Prop :=
   ∃ y : ℚ, y^2 = (t-a.1)^2+a.2
 
 def integralPair (a : ℤ × ℤ) : ℚ × ℚ := (a.1,a.2)
 
-private theorem factor_of_point (a : ℤ × ℤ) {t : ℚ} (ht : singlePrime t.den)
-    (hy : squareAt (integralPair a) t) :
-    ∃ k : ℤ, k ∣ 2*a.2 ∧ k*(2*(t.num-a.1*t.den)+k)=a.2*(t.den:ℤ)^2 := by
-  obtain ⟨y,hy⟩ := hy
-  change y^2 = (t-(a.1:ℚ))^2 + a.2 at hy
-  let xc := t.num-a.1*t.den
-  have hcop : IsCoprime xc (t.den : ℤ) := by
-    obtain ⟨u,v,h⟩ := t.isCoprime_num_den
-    refine ⟨u,v+u*a.1,?_⟩
-    dsimp [xc]
-    linear_combination h
-  have sq : IsSquare ((xc^2+a.2*(t.den:ℤ)^2 : ℤ):ℚ) := by
-    refine ⟨(t.den:ℚ)*y,?_⟩
-    dsimp [xc]
-    push_cast
-    rw [← t.den_mul_eq_num]
-    linear_combination -((t.den:ℚ)^2)*hy
-  obtain ⟨z,hz⟩ := Rat.isSquare_intCast_iff.mp sq
-  exact fixed_factor ht hcop (by simpa only [pow_two] using hz.symm)
-
-/-- After a signed divisor k and l have been chosen, every denominator is
-a root of this polynomial. Its coefficients are integers. -/
 noncomputable def denominatorPolynomial (a b : ℤ × ℤ) (k l : ℤ) : ℚ[X] :=
   monomial 2 ((l*a.2-k*b.2:ℤ):ℚ) +
   monomial 1 ((2*k*l*(a.1-b.1):ℤ):ℚ) + monomial 0 ((k*l*(l-k):ℤ):ℚ)
@@ -126,150 +35,9 @@ theorem denominatorPolynomial_ne_zero {a b : ℤ × ℤ} (hab : a ≠ b) {k l : 
 def abscissaFrom (a : ℤ × ℤ) (k : ℤ) (d : ℚ) : ℚ :=
   a.1 + ((a.2:ℚ)*d^2-(k:ℚ)^2)/(2*(k:ℚ)*d)
 
-private theorem finite_divisors (z : ℤ) (hz : z ≠ 0) : {k : ℤ | k ∣ z}.Finite := by
-  change Finite {k : ℤ // k ∣ z}
-  let _ : Fintype {k : ℤ // k ∣ z} := UniqueFactorizationMonoid.fintypeSubtypeDvd z hz
-  infer_instance
-
-theorem integral_pair_candidates (a b : ℤ × ℤ) {t : ℚ} (ha : a.2 ≠ 0)
-    (hs : singlePrime t.den) (h1 : squareAt (integralPair a) t) (h2 : squareAt (integralPair b) t) :
-    ∃ k : ℤ, k ∣ 2*a.2 ∧ ∃ l : ℤ, l ∣ 2*b.2 ∧
-      (denominatorPolynomial a b k l).IsRoot (t.den:ℚ) ∧ t = abscissaFrom a k t.den := by
-  obtain ⟨k,hk,hke⟩ := factor_of_point a hs h1
-  obtain ⟨l,hl,hle⟩ := factor_of_point b hs h2
-  have kn : k ≠ 0 := by rintro rfl; simp [ha] at hk
-  refine ⟨k,hk,l,hl,?_,?_⟩
-  · have eqn : (l*a.2-k*b.2)*(t.den:ℤ)^2 + (2*k*l*(a.1-b.1))*(t.den:ℤ) + k*l*(l-k)=0 := by
-      linear_combination -l*hke+k*hle
-    simpa only [IsRoot,denominatorPolynomial, eval_add,eval_monomial,pow_one,pow_zero,mul_one] using
-      (show (((l*a.2-k*b.2:ℤ):ℚ)*(t.den:ℚ)^2 + ((2*k*l*(a.1-b.1):ℤ):ℚ)*(t.den:ℚ)
-        + ((k*l*(l-k):ℤ):ℚ))=0 by exact_mod_cast eqn)
-  · have he : (k:ℚ)*(2*((t.num:ℚ)-a.1*t.den)+k)=(a.2:ℚ)*(t.den:ℚ)^2 := by exact_mod_cast hke
-    rw [← t.den_mul_eq_num] at he
-    dsimp [abscissaFrom]
-    field_simp [show (k:ℚ)≠0 by exact_mod_cast kn, show (t.den:ℚ)≠0 by exact_mod_cast t.den_nz]
-    linarith only [he]
-
-/-- Finiteness is uniform over the choice of prime and over the exponent. -/
-theorem finite_integral_pair (a b : ℤ × ℤ) (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
-    {t : ℚ | singlePrime t.den ∧ squareAt (integralPair a) t ∧ squareAt (integralPair b) t}.Finite := by
-  let roots (k l : ℤ) := (abscissaFrom a k) '' {d : ℚ | (denominatorPolynomial a b k l).IsRoot d}
-  have fa := finite_divisors (2*a.2) (mul_ne_zero (by decide) ha)
-  have fb := finite_divisors (2*b.2) (mul_ne_zero (by decide) hb)
-  have fin : (⋃ k ∈ {k : ℤ | k ∣ 2*a.2}, ⋃ l ∈ {l : ℤ | l ∣ 2*b.2}, roots k l).Finite := by
-    apply fa.biUnion
-    intro k hk
-    apply fb.biUnion
-    intro l hl
-    have kn : k ≠ 0 := by rintro rfl; simp [ha] at hk
-    have ln : l ≠ 0 := by rintro rfl; simp [hb] at hl
-    exact ((denominatorPolynomial a b k l).finite_setOfPred_isRoot (denominatorPolynomial_ne_zero hab kn ln)).image _
-  apply fin.subset
-  rintro t ⟨hp,hta,htb⟩
-  obtain ⟨k,hk,l,hl,hr,he⟩ := integral_pair_candidates a b ha hp hta htb
-  exact Set.mem_iUnion.mpr ⟨k,Set.mem_iUnion.mpr ⟨hk,Set.mem_iUnion.mpr ⟨l,Set.mem_iUnion.mpr
-    ⟨hl,⟨(t.den:ℚ),hr,he.symm⟩⟩⟩⟩⟩
-
-private def scale (m : ℚ) (a : ℚ × ℚ) : ℚ × ℚ := (m*a.1,m^2*a.2)
-
-private theorem integral_model (a b : ℚ × ℚ) :
-    ∃ m : ℕ, 0 < m ∧ ∃ A B : ℤ × ℤ, integralPair A = scale m a ∧ integralPair B = scale m b := by
-  let N := a.1.den+a.2.den+b.1.den+b.2.den
-  let m := N.factorial
-  have clear (q : ℚ) (hq : q.den ≤ N) : ∃ z : ℤ, (z : ℚ) = (m:ℚ)*q := by
-    obtain ⟨k,hk⟩ := Nat.dvd_factorial q.den_pos hq
-    refine ⟨(k:ℤ)*q.num,?_⟩
-    dsimp only [m]
-    rw [hk,Nat.cast_mul,Int.cast_mul,Int.cast_natCast,← q.den_mul_eq_num]
-    ring
-  have make (h : ℚ × ℚ) (h1 : h.1.den ≤ N) (h2 : h.2.den ≤ N) :
-      ∃ A : ℤ × ℤ, integralPair A = scale m h := by
-    obtain ⟨u,hu⟩ := clear h.1 h1
-    obtain ⟨v,hv⟩ := clear h.2 h2
-    refine ⟨(u,(m:ℤ)*v),Prod.ext hu ?_⟩
-    change (((m:ℤ)*v:ℤ):ℚ) = (m:ℚ)^2*h.2
-    push_cast
-    rw [hv]
-    ring
-  obtain ⟨A,hA⟩ := make a (by dsimp [N]; omega) (by dsimp [N]; omega)
-  obtain ⟨B,hB⟩ := make b (by dsimp [N]; omega) (by dsimp [N]; omega)
-  exact ⟨m,Nat.factorial_pos _,A,B,hA,hB⟩
-
-private theorem scale_square {a : ℚ × ℚ} {t : ℚ} (m : ℕ) (h : squareAt a t) :
-    squareAt (scale m a) ((m:ℚ)*t) := by
-  obtain ⟨y,hy⟩ := h
-  refine ⟨(m:ℚ)*y,?_⟩
-  dsimp [scale]
-  linear_combination (m:ℚ)^2*hy
-
-/-- The fraction may use any prime power as its denominator, including one.
-The shifts and the two nonzero constant terms may be arbitrary rationals. -/
-theorem finite_prime_power_abscissae (a b : ℚ × ℚ)
-    (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) :
-    {t : ℚ | singlePrime t.den ∧ squareAt a t ∧ squareAt b t}.Finite := by
-  obtain ⟨m,hm,A,B,hA,hB⟩ := integral_model a b
-  have mn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
-  have sndA : (A.2:ℚ) = (m:ℚ)^2 * a.2 := congrArg Prod.snd hA
-  have sndB : (B.2:ℚ) = (m:ℚ)^2 * b.2 := congrArg Prod.snd hB
-  have An : A.2 ≠ 0 := fun h => (mul_ne_zero (pow_ne_zero 2 mn) ha) (by simpa [h] using sndA.symm)
-  have Bn : B.2 ≠ 0 := fun h => (mul_ne_zero (pow_ne_zero 2 mn) hb) (by simpa [h] using sndB.symm)
-  have AB : A ≠ B := by
-    rintro rfl
-    have e := hA.symm.trans hB
-    exact hab (Prod.ext (mul_left_cancel₀ mn (congrArg Prod.fst e))
-      (mul_left_cancel₀ (pow_ne_zero 2 mn) (congrArg Prod.snd e)))
-  have fin := finite_integral_pair A B An Bn AB
-  have inj : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
-  apply (fin.preimage inj.injOn).subset
-  rintro t ⟨ht,h1,h2⟩
-  have dv : ((m:ℚ)*t).den ∣ t.den := by simpa using Rat.mul_den_dvd (m:ℚ) t
-  exact ⟨singlePrime_of_dvd dv ht,hA ▸ scale_square m h1,hB ▸ scale_square m h2⟩
-
-/-- All but one prime power can be absorbed by a positive integer at most B. -/
-def boundedCofactor (B d : ℕ) : Prop :=
-  ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ ∃ p e : ℕ, p.Prime ∧ d ∣ m*p^e
-
-private theorem den_dvd_of_integral_multiple {x : ℚ} {n : ℕ} {z : ℤ}
-    (h : (z:ℚ)=(n:ℚ)*x) : x.den ∣ n := by
-  have eqn : z*(x.den:ℤ)=(n:ℤ)*x.num := by
-    exact_mod_cast (show (z:ℚ)*(x.den:ℚ)=(n:ℚ)*(x.num:ℚ) by rw [h,← x.den_mul_eq_num]; ring)
-  have hd : (x.den:ℤ) ∣ (n:ℤ)*x.num := ⟨z,eqn.symm.trans (mul_comm _ _)⟩
-  exact_mod_cast x.isCoprime_num_den.symm.dvd_of_dvd_mul_right hd
-
-private theorem finite_fixed_cofactor (a b : ℚ × ℚ) (ha : a.2 ≠ 0) (hb : b.2 ≠ 0)
-    (hab : a ≠ b) (m : ℕ) (hm : 0 < m) :
-    {t : ℚ | (∃ p e : ℕ, p.Prime ∧ t.den ∣ m*p^e) ∧ squareAt a t ∧ squareAt b t}.Finite := by
-  have mn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
-  have inj : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
-  have scaled_ne : scale m a ≠ scale m b := fun h => hab
-    (Prod.ext (mul_left_cancel₀ mn (congrArg Prod.fst h))
-      (mul_left_cancel₀ (pow_ne_zero 2 mn) (congrArg Prod.snd h)))
-  have fin := finite_prime_power_abscissae (scale m a) (scale m b)
-    (mul_ne_zero (pow_ne_zero 2 mn) ha) (mul_ne_zero (pow_ne_zero 2 mn) hb) scaled_ne
-  apply (fin.preimage inj.injOn).subset
-  rintro t ⟨⟨p,e,hp,v,hv⟩,h1,h2⟩
-  have integer : (((v:ℤ)*t.num:ℤ):ℚ) = ((p^e:ℕ):ℚ)*((m:ℚ)*t) := by
-    have rel : (m:ℚ)*(p:ℚ)^e = (t.den:ℚ)*v := by exact_mod_cast hv
-    push_cast
-    rw [← t.den_mul_eq_num]
-    linear_combination -t*rel
-  have power : singlePrime (p^e) := ⟨p,e,hp,rfl⟩
-  exact ⟨singlePrime_of_dvd (den_dvd_of_integral_multiple integer) power, scale_square m h1, scale_square m h2⟩
-
-/-- Uniform in the prime and its exponent, even with a bounded extra factor. -/
-theorem finite_bounded_cofactor_abscissae (a b : ℚ × ℚ) (ha : a.2 ≠ 0) (hb : b.2 ≠ 0)
-    (hab : a ≠ b) (B : ℕ) :
-    {t : ℚ | boundedCofactor B t.den ∧ squareAt a t ∧ squareAt b t}.Finite := by
-  let s (m : ℕ) := {t : ℚ | (∃ p e : ℕ, p.Prime ∧ t.den ∣ m*p^e) ∧ squareAt a t ∧ squareAt b t}
-  have f : (⋃ m ∈ Set.Icc 1 B, s m).Finite :=
-    (Set.finite_Icc 1 B).biUnion (fun m hm => finite_fixed_cofactor a b ha hb hab m hm.1)
-  apply f.subset
-  rintro t ⟨⟨m,hm,hB,hp⟩,h1,h2⟩
-  exact Set.mem_iUnion.mpr ⟨m, Set.mem_iUnion.mpr ⟨⟨hm,hB⟩,hp,h1,h2⟩⟩
-
 end SolymosiDeZeeuw.PrimePower
 
-/-!
+/-
 # Varying sets of prime divisors in rational distance equations
 
 For a reduced abscissa n/d, split each difference of squares as u v = B d².
@@ -727,320 +495,172 @@ theorem finite_sparse_family (A : ι → ℚ × ℚ) (nonzero : ∀ i, (A i).2 �
   rintro t ⟨⟨m,hm,hB,small⟩,points⟩
   exact Set.mem_iUnion.mpr ⟨m,Set.mem_iUnion.mpr ⟨⟨hm,hB⟩,small,points⟩⟩
 
-/-- With two varying primes and a bounded cofactor, just two square
-conditions suffice. The two primes need not be specified in advance. -/
-theorem finite_two_prime_pair (a b : ℚ × ℚ)
-    (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hab : a ≠ b) (B : ℕ) :
-    {t : ℚ | sparse 1 B t ∧ squareAt a t ∧ squareAt b t}.Finite := by
-  let A : Fin 2 → ℚ × ℚ := ![a,b]
-  have nz : ∀ i, (A i).2 ≠ 0 := by intro i; fin_cases i <;> simp [A,ha,hb]
-  have inj : Function.Injective A := by
-    intro i j h
-    fin_cases i <;> fin_cases j <;> simp [A,hab,hab.symm] at h ⊢
-  apply (finite_sparse_family A nz inj 1 (by decide) B).subset
-  rintro t ⟨small,h1,h2⟩
-  refine ⟨small,?_⟩
-  intro i
-  fin_cases i
-  · exact h1
-  · exact h2
+end SolymosiDeZeeuw.PrimeSupport
 
-/-- Three distinct distance quadratics suffice for two varying primes. -/
-theorem finite_two_prime_triple (a b c : ℚ × ℚ)
-    (ha : a.2 ≠ 0) (hb : b.2 ≠ 0) (hc : c.2 ≠ 0)
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (B : ℕ) :
-    {t : ℚ | sparse 1 B t ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
-  let A : Fin 3 → ℚ × ℚ := ![a,b,c]
-  have nz : ∀ i, (A i).2 ≠ 0 := by intro i; fin_cases i <;> simp [A,ha,hb,hc]
-  have inj : Function.Injective A := by
-    intro i j h
-    fin_cases i <;> fin_cases j <;> simp [A,hab,hac,hbc,hab.symm,hac.symm,hbc.symm] at h ⊢
-  apply (finite_sparse_family A nz inj 1 (by decide) B).subset
-  rintro t ⟨small,h1,h2,h3⟩
-  refine ⟨small,?_⟩
-  intro i
-  fin_cases i
-  · exact h1
-  · exact h2
-  · exact h3
+/- Root towers of functions on a hypothetical infinite sequence of rational points. -/
 
-/-! ### Three varying primes
+namespace SolymosiDeZeeuw.Auxiliary
 
-Orient all three roots at the real place. Unless a mixed product belongs
-to one of the finite sets above, each pair of binary rows realizes 10, 01
-and 00 among the denominator primes. With at most three columns there is
-then exactly one 1 in each column. The other two signs can be reversed
-without changing the product of the three square roots.
--/
+open Set Polynomial
+noncomputable section
 
-variable {c : ℤ × ℤ}
+abbrev V (I : Type) := I → ℚ
+variable {I : Type}
 
-private def turn (s : Split t a) : Split t a :=
-  ⟨-s.v,-s.u,by rw [neg_mul_neg,mul_comm,s.prod],by linarith only [s.diff]⟩
+def Rigid (A : Subalgebra ℚ (V I)) : Prop :=
+  ∀ f ∈ A, f ≠ 0 → {i | f i = 0}.Finite
 
-private def row (s : Split t a) (p : ℕ) : Prop := primary t p ∣ 2*s.u
+def NoSq (A : Subalgebra ℚ (V I)) (d : V I) : Prop :=
+  ∀ x ∈ A, ∀ y ∈ A, x^2 = d*y^2 → y = 0
 
-private def separates (S : Finset ℕ) (P Q : ℕ → Prop) : Prop :=
-  (∃ p ∈ S, P p ∧ ¬ Q p) ∧ (∃ p ∈ S, Q p ∧ ¬ P p) ∧ (∃ p ∈ S, ¬ P p ∧ ¬ Q p)
+variable {A : Subalgebra ℚ (V I)} {b z : V I}
 
-private def exceptional (a b : ℤ × ℤ) := mixed a b ∪ mixed b a
+def extend (A : Subalgebra ℚ (V I)) (z : V I) (hz : z^2 ∈ A) : Subalgebra ℚ (V I) where
+  carrier := {f | ∃ u ∈ A, ∃ v ∈ A, f = u + v*z}
+  add_mem' := by
+    rintro _ _ ⟨u,hu,v,hv,rfl⟩ ⟨w,hw,r,hr,rfl⟩
+    exact ⟨_,A.add_mem hu hw,_,A.add_mem hv hr,by ring⟩
+  mul_mem' := by
+    rintro _ _ ⟨u,hu,v,hv,rfl⟩ ⟨w,hw,r,hr,rfl⟩
+    exact ⟨_,A.add_mem (A.mul_mem hu hw) (A.mul_mem (A.mul_mem hv hr) hz),
+      _,A.add_mem (A.mul_mem hu hr) (A.mul_mem hv hw),by ring⟩
+  zero_mem' := ⟨0,A.zero_mem,0,A.zero_mem,by ring⟩
+  one_mem' := ⟨1,A.one_mem,0,A.zero_mem,by ring⟩
+  algebraMap_mem' r := ⟨_,A.algebraMap_mem r,0,A.zero_mem,by ring⟩
 
-private theorem finite_exceptional (ha : 0 < a.2) (hb : 0 < b.2) (ne : a ≠ b) :
-    (exceptional a b).Finite :=
-  (finite_mixed ha.ne' hb.ne' ne).union (finite_mixed hb.ne' ha.ne' ne.symm)
+theorem lower_le (hz : z^2 ∈ A) : A ≤ extend A z hz :=
+  fun f hf => ⟨f,hf,0,A.zero_mem,by ring⟩
 
-private theorem separate_pair (s : Split t a) (r : Split t b)
-    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (away : t ∉ exceptional a b) :
-    separates t.den.primeFactors (row s) (row r) := by
-  refine ⟨?_,?_,?_⟩
-  · by_contra! bad
-    apply away
-    refine Or.inl ⟨s,r,hr,covered_product s r ?_⟩
-    intro p hp
-    exact (primary_side s (Nat.mem_primeFactors.mp hp).1).imp (bad p hp) id
-  · by_contra! bad
-    apply away
-    refine Or.inr ⟨r,s,hs,covered_product r s ?_⟩
-    intro p hp
-    exact (primary_side r (Nat.mem_primeFactors.mp hp).1).imp (bad p hp) id
-  · by_contra! bad
-    apply away
-    refine Or.inl ⟨turn s,r,hr,covered_product (turn s) r ?_⟩
-    intro p hp
-    by_cases h : row s p
-    · exact Or.inr (by simpa only [turn,mul_neg,dvd_neg] using (show primary t p ∣ 2*s.u from h))
-    · exact Or.inl (bad p hp h)
+theorem pair_zero (ns : NoSq A (z^2)) {u v : V I} (hu : u ∈ A) (hv : v ∈ A)
+    (eq : u + v*z = 0) : u = 0 ∧ v = 0 := by
+  have h := ns u hu v hv (by rw [eq_neg_of_add_eq_zero_left eq]; ring)
+  exact ⟨by simpa [h] using eq,h⟩
 
-private theorem disjoint_rows {S : Finset ℕ} {P Q : ℕ → Prop}
-    (small : S.card ≤ 3) (pair : separates S P Q) {p : ℕ} (hp : p ∈ S) (a : P p) (b : Q p) :
-    False := by
-  obtain ⟨⟨x,hx,px,nqx⟩,⟨y,hy,qy,npy⟩,z,hz,npz,nqz⟩ := pair
-  exact (not_lt.mpr small) (Finset.three_lt_card.mpr
-    ⟨p,hp,x,hx,y,hy,z,hz,fun e => nqx (e ▸ b),fun e => npy (e ▸ a),fun e => npz (e ▸ a),
-     fun e => npy (e ▸ px),fun e => npz (e ▸ px),fun e => nqz (e ▸ qy)⟩)
+private theorem sq_zero_fun {x : V I} (h : x^2 = 0) : x = 0 := by
+  funext i
+  have hi := congrFun h i
+  simp at hi
+  exact hi
 
-private theorem single_one {S : Finset ℕ} {P Q R : ℕ → Prop} (small : S.card ≤ 3)
-    (ab : separates S P Q) (ac : separates S P R) (bc : separates S Q R)
-    {p : ℕ} (hp : p ∈ S) :
-    (P p ∧ ¬ Q p ∧ ¬ R p) ∨ (¬ P p ∧ Q p ∧ ¬ R p) ∨ (¬ P p ∧ ¬ Q p ∧ R p) := by
-  by_cases a : P p
-  · exact Or.inl ⟨a,disjoint_rows small ab hp a,disjoint_rows small ac hp a⟩
-  by_cases b : Q p
-  · exact Or.inr (Or.inl ⟨a,b,disjoint_rows small bc hp b⟩)
-  by_cases c : R p
-  · exact Or.inr (Or.inr ⟨a,b,c⟩)
-  obtain ⟨x,hx,px,_⟩ := ab.1
-  obtain ⟨y,hy,qy,_⟩ := ab.2.1
-  obtain ⟨z,hz,rz,_⟩ := ac.2.1
-  exact ((not_lt.mpr small) (Finset.three_lt_card.mpr
-    ⟨p,hp,x,hx,y,hy,z,hz,fun e => a (e ▸ px),fun e => b (e ▸ qy),fun e => c (e ▸ rz),
-      fun e => disjoint_rows small ab hy (e ▸ px) qy,
-      fun e => disjoint_rows small ac hz (e ▸ px) rz,
-      fun e => disjoint_rows small bc hz (e ▸ qy) rz⟩)).elim
+theorem extend_rigid (rig : Rigid A) (hz : z^2 ∈ A) (ns : NoSq A (z^2)) :
+    Rigid (extend A z hz) := by
+  rintro _ ⟨u,hu,v,hv,rfl⟩ ne
+  have nz : u^2 - z^2*v^2 ≠ 0 := by
+    intro h
+    have zero := ns u hu v hv (sub_eq_zero.mp h)
+    have uz := sq_zero_fun (show u^2 = 0 by simpa [zero] using sub_eq_zero.mp h)
+    exact ne (by rw [zero,uz]; ring)
+  apply (rig _ (A.sub_mem (A.pow_mem hu 2) (A.mul_mem hz (A.pow_mem hv 2))) nz).subset
+  intro i h
+  change (u+v*z) i = 0 at h
+  change (u^2 - z^2*v^2) i = 0
+  rw [show u^2-z^2*v^2=(u+v*z)*(u-v*z) by ring,Pi.mul_apply,h,zero_mul]
 
-/- The product of the signed roots has a common cubic principal part
-at every denominator prime and at the real place. Work with eight
-times the expansion in u,v to treat the prime 2 without exceptions. -/
+theorem rigid_product [Infinite I] (rig : Rigid A) {u v : V I}
+    (hu : u ∈ A) (hv : v ∈ A) (h : u*v = 0) : u = 0 ∨ v = 0 := by
+  by_contra! bad
+  apply Set.infinite_univ (α:=I)
+  apply ((rig _ hu bad.1).union (rig _ hv bad.2)).subset
+  intro i _
+  exact mul_eq_zero.mp (congrFun h i : u i * v i = 0)
 
-private def piece (s : Split t a) (r : Split t b) (q : Split t c) : ℤ :=
-  s.u*r.v*(q.v-s.v) + a.2*(t.den:ℤ)^2*(r.v-2*t.num)
-
-private def remainder3 (s : Split t a) (r : Split t b) (q : Split t c) : ℤ :=
-  4*((s.u+s.v)*(r.u+r.v)*(q.u+q.v) -
-    8*(t.num-a.1*t.den)*(t.num-b.1*t.den)*(t.num-c.1*t.den) -
-    4*(a.2+b.2+c.2)*t.num*(t.den:ℤ)^2)
-
-private theorem expansion (s : Split t a) (r : Split t b) (q : Split t c) :
-    remainder3 s r q = 8*piece s r q + 8*piece r q s + 8*piece q s r + 8*s.u*r.u*q.u := by
-  have form {a b c : ℤ × ℤ} (s : Split t a) (r : Split t b) (q : Split t c) :
-      piece s r q = s.u*r.v*q.v-2*t.num*(a.2*(t.den:ℤ)^2) := by
-    unfold piece
-    rw [← s.prod]
-    ring
-  have eq : 8*(t.num-a.1*t.den)*(t.num-b.1*t.den)*(t.num-c.1*t.den) =
-      (s.v-s.u)*(r.v-r.u)*(q.v-q.u) := by rw [s.diff,r.diff,q.diff]; ring
-  rw [remainder3,eq,form,form,form]
+theorem extend_noSq [Infinite I] (rig : Rigid A) (hz : z^2 ∈ A) (ns : NoSq A (z^2))
+    (hb : b ∈ A) (nb : NoSq A b) (nab : NoSq A (z^2*b)) :
+    NoSq (extend A z hz) b := by
+  rintro _ ⟨u,hu,v,hv,rfl⟩ _ ⟨w,hw,r,hr,rfl⟩ h
+  let p := u*w-v*r*z^2
+  let q := v*w-u*r
+  let d := w^2-z^2*r^2
+  have hp : p ∈ A := A.sub_mem (A.mul_mem hu hw) (A.mul_mem (A.mul_mem hv hr) hz)
+  have hq : q ∈ A := A.sub_mem (A.mul_mem hv hw) (A.mul_mem hu hr)
+  have hd : d ∈ A := A.sub_mem (A.pow_mem hw 2) (A.mul_mem hz (A.pow_mem hr 2))
+  have prod : (p^2 + z^2*q^2-b*d^2) + (2*p*q)*z = 0 := by
+    dsimp only [p,q,d]
+    linear_combination (w-r*z)^2 * h
+  have hc := pair_zero ns
+    (A.sub_mem (A.add_mem (A.pow_mem hp 2) (A.mul_mem hz (A.pow_mem hq 2)))
+      (A.mul_mem hb (A.pow_mem hd 2)))
+    (A.mul_mem (A.mul_mem (show (2:V I) ∈ A by simp) hp) hq) prod
+  have pq : p*q = 0 := by
+    funext i
+    have hi := congrFun hc.2 i
+    change 2 * p i * q i = 0 at hi
+    change p i * q i = 0
+    linarith only [hi]
+  have dz : d = 0 := by
+    rcases rigid_product rig hp hq pq with zp | zq
+    · apply nab (z^2*q) (A.mul_mem hz hq) d hd
+      have e := hc.1
+      rw [zp] at e
+      linear_combination z^2 * e
+    · apply nb p hp d hd
+      have e := hc.1
+      rw [zq] at e
+      linear_combination e
+  have eq : w^2 = z^2*r^2 := sub_eq_zero.mp dz
+  have rz := ns w hw r hr eq
+  have wz := sq_zero_fun (show w^2=0 by simpa [rz] using eq)
+  rw [rz,wz]
   ring
 
-private theorem v_dvd {P : ℤ} (s : Split t a) (hd : P ∣ (t.den:ℤ))
-    (hu : P^2 ∣ 2*s.u) : P ∣ 2*(s.v-2*t.num) := by
-  have eq : 2*(s.v-2*t.num) = 2*s.u - 4*a.1*t.den := by linear_combination 2*s.diff
-  rw [eq]
-  exact dvd_sub ((dvd_pow_self P (by decide : 2 ≠ 0)).trans hu) (dvd_mul_of_dvd_right hd _)
+def ev (T : V I) : ℚ[X] →ₐ[ℚ] V I := aeval T
 
-private theorem piece_dvd {P : ℤ} (s : Split t a) (r : Split t b) (q : Split t c)
-    (hd : P ∣ (t.den:ℤ)) (hs : P^2 ∣ 2*s.u) (hr : P^2 ∣ 2*r.u) (hq : P^2 ∣ 2*q.u) :
-    P^3 ∣ 8*piece s r q := by
-  have diff : P ∣ 2*(q.v-s.v) := by
-    rw [show 2*(q.v-s.v) = 2*(q.v-2*t.num)-2*(s.v-2*t.num) by ring]
-    exact dvd_sub (v_dvd q hd hq) (v_dvd s hd hs)
-  have eq : 8*piece s r q =
-      (2*s.u)*(2*(q.v-s.v))*(2*r.v) + (t.den:ℤ)^2*(2*(r.v-2*t.num))*(4*a.2) := by
-    unfold piece
-    ring
-  rw [eq,show P^3 = P^2*P by ring]
-  exact dvd_add (dvd_mul_of_dvd_left (mul_dvd_mul hs diff) _)
-    (dvd_mul_of_dvd_left (mul_dvd_mul (pow_dvd_pow_of_dvd hd 2) (v_dvd r hd hr)) _)
+theorem ev_apply (T : V I) (p : ℚ[X]) (i : I) : ev T p i = p.eval (T i) := by
+  have e := aeval_algHom_apply (R:=ℚ) (Pi.evalAlgHom ℚ (fun _ : I => ℚ) i) T p
+  change aeval (R:=ℚ) (T i) p = ev T p i at e
+  rw [← e,aeval_def]
+  simp
 
-private theorem remainder_dvd {P : ℤ} (s : Split t a) (r : Split t b) (q : Split t c)
-    (hd : P ∣ (t.den:ℤ)) (hs : P^2 ∣ 2*s.u) (hr : P^2 ∣ 2*r.u) (hq : P^2 ∣ 2*q.u) :
-    P^3 ∣ remainder3 s r q := by
-  rw [expansion]
-  apply dvd_add (dvd_add (dvd_add (piece_dvd s r q hd hs hr hq)
-    (piece_dvd r q s hd hr hq hs)) (piece_dvd q s r hd hq hs hr))
-  have le : P ∣ P^2 := dvd_pow_self _ (by decide)
-  rw [show 8*s.u*r.u*q.u = (2*s.u)*(2*r.u)*(2*q.u) by ring, show P^3 = P*P*P by ring]
-  exact mul_dvd_mul (mul_dvd_mul (le.trans hs) (le.trans hr)) (le.trans hq)
+theorem ev_zeros {T : V I} (inj : Function.Injective T) {p : ℚ[X]} (hp : p ≠ 0) :
+    {i | ev T p i = 0}.Finite := by
+  simp only [ev_apply]
+  exact (finite_setOfPred_isRoot hp).preimage inj.injOn
 
-private theorem row_turn (s : Split t a) {p : ℕ} (hp : p.Prime) (h : ¬ row s p) :
-    row (turn s) p := by
-  have other := (primary_side s hp).resolve_left h
-  simpa only [row,turn,mul_neg,dvd_neg] using other
+theorem ev_inj [Infinite I] {T : V I} (inj : Function.Injective T) :
+    Function.Injective (ev T) := by
+  intro p q h
+  by_contra bad
+  apply Set.infinite_univ (α:=I)
+  apply (ev_zeros inj (sub_ne_zero.mpr bad)).subset
+  intro i _
+  simp [map_sub,h]
 
-private theorem even_signs (s : Split t a) (r : Split t b) (q : Split t c)
-    (small : t.den.primeFactors.card ≤ 3)
-    (ab : separates t.den.primeFactors (row s) (row r))
-    (ac : separates t.den.primeFactors (row s) (row q))
-    (bc : separates t.den.primeFactors (row r) (row q)) :
-    (t.den:ℤ)^3 ∣ remainder3 s r q := by
-  rw [← Nat.cast_pow, Int.natCast_dvd, Nat.dvd_iff_prime_pow_dvd_dvd]
-  intro p k hp hk
-  by_cases zero : k = 0
-  · simp [zero]
-  have pd : p ∣ t.den^3 := (dvd_pow_self p zero).trans hk
-  have mem := Nat.mem_primeFactors.mpr ⟨hp,hp.dvd_of_dvd_pow pd,t.den_nz⟩
-  let e := t.den.factorization p
-  let P : ℤ := (p:ℤ)^e
-  have hd : P ∣ (t.den:ℤ) := by
-    have hh : p^e ∣ t.den := (hp.pow_dvd_iff_le_factorization t.den_nz).mpr le_rfl
-    unfold P
-    exact_mod_cast hh
-  have form (m : ℕ) : (t.den^m).factorization p = e*m := by
-    rw [Nat.factorization_pow,Finsupp.smul_apply,smul_eq_mul,mul_comm]
-  have pr : primary t p = P^2 := by
-    unfold primary
-    rw [form,Nat.cast_pow,pow_mul]
-  have le : k ≤ e*3 := by
-    rw [← form]
-    exact (hp.pow_dvd_iff_le_factorization (pow_ne_zero 3 t.den_nz)).mp hk
-  have sub : ((p^k:ℕ):ℤ) ∣ P^3 := by
-    rw [Nat.cast_pow,show P^3 = (p:ℤ)^(e*3) by rw [pow_mul]]
-    exact pow_dvd_pow _ le
-  have local_dvd (f : Split t a) (g : Split t b) (h : Split t c)
-      (hf : row f p) (hg : row g p) (hh : row h p) : P^3 ∣ remainder3 f g h := by
-    unfold row at hf hg hh
-    rw [pr] at hf hg hh
-    exact remainder_dvd f g h hd hf hg hh
-  apply Int.natCast_dvd.mp
-  apply sub.trans
-  rcases single_one small ab ac bc mem with ⟨hs,hr,hq⟩ | ⟨hs,hr,hq⟩ | ⟨hs,hr,hq⟩
-  · rw [show remainder3 s r q = remainder3 s (turn r) (turn q) by simp only [remainder3,turn]; ring]
-    exact local_dvd _ _ _ hs (row_turn r hp hr) (row_turn q hp hq)
-  · rw [show remainder3 s r q = remainder3 (turn s) r (turn q) by simp only [remainder3,turn]; ring]
-    exact local_dvd _ _ _ (row_turn s hp hs) hr (row_turn q hp hq)
-  · rw [show remainder3 s r q = remainder3 (turn s) (turn r) q by simp only [remainder3,turn]; ring]
-    exact local_dvd _ _ _ (row_turn s hp hs) (row_turn r hp hr) hq
+theorem ev_rigid {T : V I} (inj : Function.Injective T) : Rigid (ev T).range := by
+  rintro _ ⟨p,rfl⟩ nz
+  exact ev_zeros inj (fun h => nz (by rw [h,map_zero]))
 
-private def size3 (a : ℤ × ℤ) := |a.2| + 1 + 2*|a.1|
+variable {a b c : ℤ × ℤ}
 
-private theorem side_bounds (s : Split t a) (h : |s.u| ≤ |s.v|) :
-    |s.u| ≤ size3 a * t.den ∧ |s.v-2*t.num| ≤ size3 a * t.den := by
-  have top : |s.u| ≤ (|a.2|+1)*(t.den:ℤ) := by
-    apply le_of_sq_le_sq _ (by positivity)
-    calc
-      |s.u|^2 ≤ |s.u| * |s.v| := by rw [sq]; exact mul_le_mul_of_nonneg_left h (abs_nonneg _)
-      _ = |a.2| * (t.den:ℤ)^2 := by
-        rw [← abs_mul,s.prod,abs_mul,abs_of_nonneg (sq_nonneg (t.den:ℤ))]
-      _ ≤ _ := by
-        rw [mul_pow]
-        exact mul_le_mul_of_nonneg_right (by nlinarith [abs_nonneg a.2]) (sq_nonneg _)
-  unfold size3
-  rw [add_mul]
-  refine ⟨top.trans (le_add_of_nonneg_right (by positivity)),?_⟩
-  rw [show s.v-2*t.num = s.u-2*a.1*t.den by linear_combination s.diff]
-  apply (abs_sub _ _).trans
-  rw [abs_mul,abs_mul,abs_of_pos (by decide : (0:ℤ)<2),
-      abs_of_nonneg (Int.natCast_nonneg t.den)]
-  exact add_le_add top le_rfl
+private noncomputable def dxPoly (a : ℤ × ℤ) : ℚ[X] := X - C (a.1:ℚ)
 
-private def pieceLimit (a b c : ℤ × ℤ) :=
-  limit b a * (size3 c + size3 a) + |a.2| * size3 b
+def radiusPoly (a : ℤ × ℤ) : ℚ[X] := (dxPoly a)^2 + C (a.2:ℚ)
 
-private theorem piece_bound (s : Split t a) (r : Split t b) (q : Split t c)
-    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (hq : |q.u| ≤ |q.v|) :
-    |piece s r q| ≤ pieceLimit a b c * (t.den:ℤ)^3 := by
-  have small := mixed_bound r s hs
-  rw [mul_assoc,abs_mul,abs_of_pos (by decide : (0:ℤ)<2)] at small
-  have mix : |s.u*r.v| ≤ limit b a * (t.den:ℤ)^2 := by linarith [abs_nonneg (s.u*r.v)]
-  have diff : |q.v-s.v| ≤ (size3 c + size3 a)*(t.den:ℤ) := by
-    rw [show q.v-s.v = (q.v-2*t.num)-(s.v-2*t.num) by ring,add_mul]
-    exact (abs_sub _ _).trans (add_le_add (side_bounds q hq).2 (side_bounds s hs).2)
-  unfold piece
-  apply (abs_add_le _ _).trans
-  rw [abs_mul (s.u*r.v), abs_mul (a.2*(t.den:ℤ)^2), abs_mul a.2,abs_of_nonneg (sq_nonneg (t.den:ℤ))]
-  apply (add_le_add (mul_le_mul mix diff (abs_nonneg _) ((abs_nonneg _).trans mix))
-    (mul_le_mul_of_nonneg_left (side_bounds r hr).2 (by positivity : 0 ≤ |a.2| * (t.den:ℤ)^2))).trans
-  unfold pieceLimit
-  exact le_of_eq (by ring)
-
-private def cubicLimit (a b c : ℤ × ℤ) :=
-  8*(pieceLimit a b c + pieceLimit b c a + pieceLimit c a b + size3 a * size3 b * size3 c)
-
-private theorem remainder_bound (s : Split t a) (r : Split t b) (q : Split t c)
-    (hs : |s.u| ≤ |s.v|) (hr : |r.u| ≤ |r.v|) (hq : |q.u| ≤ |q.v|) :
-    |remainder3 s r q| ≤ cubicLimit a b c * (t.den:ℤ)^3 := by
-  have scale {x y : ℤ} (le : |x| ≤ y) : |8*x| ≤ 8*y := by
-    rw [abs_mul,abs_of_pos (by decide : (0:ℤ)<8)]
-    exact mul_le_mul_of_nonneg_left le (by decide)
-  have prod : |s.u*r.u*q.u| ≤ size3 a*t.den*(size3 b*t.den)*(size3 c*t.den) := by
-    rw [abs_mul,abs_mul]
-    have A := (side_bounds s hs).1
-    have B := (side_bounds r hr).1
-    have C := (side_bounds q hq).1
-    have ab := mul_le_mul A B (abs_nonneg _) ((abs_nonneg _).trans A)
-    exact mul_le_mul ab C (abs_nonneg _) ((by positivity : 0 ≤ |s.u| * |r.u|).trans ab)
-  have join {x y p q : ℤ} (hx : |x| ≤ p) (hy : |y| ≤ q) : |x+y| ≤ p+q :=
-    (abs_add_le _ _).trans (add_le_add hx hy)
-  rw [expansion,show 8*s.u*r.u*q.u = 8*(s.u*r.u*q.u) by ring]
-  apply (join (join (join (scale (piece_bound s r q hs hr hq))
-    (scale (piece_bound r q s hr hq hs))) (scale (piece_bound q s r hq hs hr))) (scale prod)).trans
-  unfold cubicLimit
-  exact le_of_eq (by ring)
-
-/- With the quotient fixed the points are roots of a single polynomial.
-It cannot vanish identically: a positive distance quadratic is irreducible,
-and its multiplicity in a product of three distinct such quadratics is one. -/
-
-private noncomputable def axisX (a : ℤ × ℤ) : ℚ[X] := X - C (a.1:ℚ)
-
-private noncomputable def distanceQ (a : ℤ × ℤ) : ℚ[X] := (axisX a)^2 + C (a.2:ℚ)
-
-private theorem distance_monic (a : ℤ × ℤ) : (distanceQ a).Monic := by
-  unfold distanceQ axisX
+private theorem radius_monic (a : ℤ × ℤ) : (radiusPoly a).Monic := by
+  unfold radiusPoly dxPoly
   apply ((monic_X_sub_C (a.1:ℚ)).pow 2).add_of_left
   rw [degree_pow,degree_X_sub_C]
   exact degree_C_le.trans_lt (by norm_num)
 
-private theorem distance_degree (a : ℤ × ℤ) : (distanceQ a).natDegree = 2 := by
-  unfold distanceQ axisX
+private theorem radius_degree (a : ℤ × ℤ) : (radiusPoly a).natDegree = 2 := by
+  unfold radiusPoly dxPoly
   have deg : ((X - C (a.1:ℚ))^2).natDegree = 2 := by rw [natDegree_pow,natDegree_X_sub_C]
   rw [natDegree_add_eq_left_of_natDegree_lt (by rw [natDegree_C, deg]; decide),deg]
 
-private theorem distance_prime (ha : 0 < a.2) : Prime (distanceQ a) := by
+private theorem radius_prime (ha : 0 < a.2) : Prime (radiusPoly a) := by
   apply Irreducible.prime
   apply irreducible_of_degree_le_three_of_not_isRoot
-  · rw [distance_degree]; decide
+  · rw [radius_degree]; decide
   intro x hx
-  simp only [IsRoot.def,distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C] at hx
+  simp only [IsRoot.def,radiusPoly,dxPoly,eval_add,eval_pow,eval_sub,eval_X,eval_C] at hx
   exact (add_pos_of_nonneg_of_pos (sq_nonneg (x-(a.1:ℚ)))
     (by exact_mod_cast ha : 0 < (a.2:ℚ))).ne' hx
 
-private theorem distance_not_dvd (ne : a ≠ b) : ¬ distanceQ a ∣ distanceQ b := by
+private theorem radius_not_dvd (ne : a ≠ b) : ¬ radiusPoly a ∣ radiusPoly b := by
   intro dvd
-  have eq := eq_of_monic_of_dvd_of_natDegree_le (distance_monic a) (distance_monic b) dvd
-    (by rw [distance_degree,distance_degree])
+  have eq := eq_of_monic_of_dvd_of_natDegree_le (radius_monic a) (radius_monic b) dvd
+    (by rw [radius_degree,radius_degree])
   have h (z : ℚ) := congrArg (Polynomial.eval z) eq
-  simp only [distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C] at h
+  simp only [radiusPoly,dxPoly,eval_add,eval_pow,eval_sub,eval_X,eval_C] at h
   have e : (a.1:ℚ) = b.1 := by linarith only [h 0,h 1]
   have f : (a.2:ℚ) = b.2 := by
     have hz := h 0
@@ -1048,102 +668,672 @@ private theorem distance_not_dvd (ne : a ≠ b) : ¬ distanceQ a ∣ distanceQ b
     linarith only [hz]
   exact ne (Prod.ext (by exact_mod_cast e) (by exact_mod_cast f))
 
-private noncomputable def cubic (a b c : ℤ × ℤ) (k : ℤ) : ℚ[X] :=
-  axisX a * axisX b * axisX c + C (((a.2:ℚ)+b.2+c.2)/2)*X + C ((k:ℚ)/32)
-
-private noncomputable def testPolynomial (a b c : ℤ × ℤ) (k : ℤ) :=
-  distanceQ a * distanceQ b * distanceQ c - (cubic a b c k)^2
-
-private theorem test_nonzero (ha : 0 < a.2) (hab : a ≠ b) (hac : a ≠ c) (k : ℤ) :
-    testPolynomial a b c k ≠ 0 := by
-  intro zero
-  have eq := sub_eq_zero.mp zero
-  have pr := distance_prime ha
-  have dvd : distanceQ a ∣ cubic a b c k := by
-    apply pr.dvd_of_dvd_pow (n:=2)
-    rw [← eq,mul_assoc]
-    exact dvd_mul_right _ _
-  obtain ⟨w,hw⟩ := dvd
-  have cancel : distanceQ b * distanceQ c = distanceQ a * w^2 := by
+private theorem parity_descent {q x y : ℚ[X]} (ha : 0 < a.2) (hq : ¬ radiusPoly a ∣ q)
+    (h : x^2 = radiusPoly a*q*y^2) : y = 0 := by
+  by_contra nz
+  have pr := radius_prime ha
+  obtain ⟨r,hr⟩ := pr.dvd_of_dvd_pow (n:=2) (show radiusPoly a ∣ x^2 by
+    rw [h,mul_assoc]; exact dvd_mul_right _ _)
+  have ee : q*y^2 = radiusPoly a*r^2 := by
     apply mul_left_cancel₀ pr.ne_zero
-    rw [← mul_assoc,eq,hw]
+    rw [← mul_assoc,← h,hr]
     ring
-  exact (pr.dvd_or_dvd (show distanceQ a ∣ distanceQ b * distanceQ c from ⟨_,cancel⟩)).elim
-    (distance_not_dvd hab) (distance_not_dvd hac)
+  have dy : radiusPoly a ∣ y :=
+    pr.dvd_of_dvd_pow ((pr.dvd_or_dvd (show radiusPoly a ∣ q*y^2 from ⟨_,ee⟩)).resolve_left hq)
+  obtain ⟨s,hs⟩ := dy
+  have hs0 : s ≠ 0 := by intro z; exact nz (by rw [hs,z,mul_zero])
+  have h' : r^2 = radiusPoly a*q*s^2 := by
+    apply mul_left_cancel₀ pr.ne_zero
+    rw [← ee,hs]
+    ring
+  exact hs0 (parity_descent ha hq h')
+termination_by y.natDegree
+decreasing_by rw [hs,natDegree_mul pr.ne_zero hs0,radius_degree]; omega
 
-private def ordinate (s : Split t a) : ℚ := ((s.u:ℚ)+s.v)/(2*t.den)
+theorem ev_noSq [Infinite I] {T : V I} (inj : Function.Injective T)
+    (ha : 0 < a.2) {q : ℚ[X]} (hq : ¬ radiusPoly a ∣ q) :
+    NoSq (ev T).range (ev T (radiusPoly a) * ev T q) := by
+  rintro _ ⟨x,rfl⟩ _ ⟨y,rfl⟩ h
+  have eq : x^2 = radiusPoly a*q*y^2 := ev_inj inj (by simp only [map_pow,map_mul]; exact h)
+  rw [parity_descent ha hq eq,map_zero]
 
-private theorem ordinate_sq (s : Split t a) : (distanceQ a).eval t = (ordinate s)^2 := by
-  have rel : ((s.u:ℚ)+s.v)^2 = 4*((t.num:ℚ)-a.1*t.den)^2 + 4*(a.2:ℚ)*(t.den:ℚ)^2 := by
-    have eq : (s.u+s.v)^2 = 4*(t.num-a.1*t.den)^2 + 4*a.2*(t.den:ℤ)^2 := by
-      rw [show 4*(t.num-a.1*t.den)^2 = (s.v-s.u)^2 by rw [s.diff]; ring]
-      linear_combination 4*s.prod
-    exact_mod_cast eq
-  rw [← t.den_mul_eq_num] at rel
-  have nz : (t.den:ℚ) ≠ 0 := by exact_mod_cast t.den_nz
-  simp only [distanceQ,axisX,eval_add,eval_pow,eval_sub,eval_X,eval_C,ordinate]
-  field_simp
-  linarith only [rel]
+theorem ev_single [Infinite I] {T : V I} (inj : Function.Injective T)
+    (ha : 0 < a.2) : NoSq (ev T).range (ev T (radiusPoly a)) := by
+  simpa using ev_noSq inj ha (radius_prime ha).not_dvd_one
 
-private theorem cubic_value (s : Split t a) (r : Split t b) (q : Split t c) {k : ℤ}
-    (hk : remainder3 s r q = (t.den:ℤ)^3*k) :
-    (cubic a b c k).eval t = ordinate s * ordinate r * ordinate q := by
-  have rel : 4*(((s.u:ℚ)+s.v)*(r.u+r.v)*(q.u+q.v) -
-      8*(t.num-(a.1:ℚ)*t.den)*(t.num-(b.1:ℚ)*t.den)*(t.num-(c.1:ℚ)*t.den) -
-      4*((a.2:ℚ)+b.2+c.2)*t.num*(t.den:ℚ)^2) = (t.den:ℚ)^3*k := by
-    unfold remainder3 at hk
-    exact_mod_cast hk
-  rw [← t.den_mul_eq_num] at rel
-  have nz : (t.den:ℚ) ≠ 0 := by exact_mod_cast t.den_nz
-  simp only [cubic,axisX,eval_add,eval_mul,eval_sub,eval_C,eval_X,ordinate]
-  field_simp
-  linarith only [rel]
+theorem ev_pair [Infinite I] {T : V I} (inj : Function.Injective T)
+    (ha : 0 < a.2) (hab : a ≠ b) :
+    NoSq (ev T).range (ev T (radiusPoly a)*ev T (radiusPoly b)) :=
+  ev_noSq inj ha (radius_not_dvd hab)
 
-/-- Three positive, distinct integral distance quadratics suffice for a
-denominator supported on any three primes. Neither their values nor their
-exponents are fixed. -/
-theorem finite_integral_three (a b c : ℤ × ℤ)
-    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    {t : ℚ | t.den.primeFactors.card ≤ 3 ∧ squareAt (integralPair a) t ∧
-        squareAt (integralPair b) t ∧ squareAt (integralPair c) t}.Finite := by
-  let ks := Set.Icc (-(cubicLimit a b c)) (cubicLimit a b c)
-  let roots (k : ℤ) := {t : ℚ | (testPolynomial a b c k).IsRoot t}
-  have fin : (⋃ k ∈ ks, roots k).Finite := by
-    apply (Set.finite_Icc _ _).biUnion
-    intro k _
-    exact (testPolynomial a b c k).finite_setOfPred_isRoot (test_nonzero ha hab hac k)
-  apply ((finite_exceptional ha hb hab).union ((finite_exceptional ha hc hac).union
-    ((finite_exceptional hb hc hbc).union fin))).subset
-  rintro t ⟨small,aa,bb,cc⟩
-  by_cases eab : t ∈ exceptional a b
-  · exact Or.inl eab
-  refine Or.inr ?_
-  by_cases eac : t ∈ exceptional a c
-  · exact Or.inl eac
-  refine Or.inr ?_
-  by_cases ebc : t ∈ exceptional b c
-  · exact Or.inl ebc
-  obtain ⟨s,hs⟩ := small_side aa
-  obtain ⟨r,hr⟩ := small_side bb
-  obtain ⟨q,hq⟩ := small_side cc
-  obtain ⟨k,hk⟩ := even_signs s r q small (separate_pair s r hs hr eab)
-    (separate_pair s q hs hq eac) (separate_pair r q hr hq ebc)
-  have pos : 0 < (t.den:ℤ)^3 := pow_pos (by exact_mod_cast t.den_pos) _
-  have bound : |k| ≤ cubicLimit a b c := by
-    have h := remainder_bound s r q hs hr hq
-    rw [hk,abs_mul,abs_of_pos pos,mul_comm _ |k|] at h
-    exact le_of_mul_le_mul_right h pos
-  refine Or.inr (Set.mem_iUnion.mpr ⟨k,Set.mem_iUnion.mpr ⟨abs_le.mp bound,?_⟩⟩)
-  change (testPolynomial a b c k).eval t = 0
-  rw [testPolynomial,eval_sub,eval_mul,eval_mul,eval_pow,ordinate_sq s,ordinate_sq r,
-      ordinate_sq q,cubic_value s r q hk]
+theorem ev_triple [Infinite I] {T : V I} (inj : Function.Injective T)
+    (ha : 0 < a.2) (hab : a ≠ b) (hac : a ≠ c) :
+    NoSq (ev T).range (ev T (radiusPoly a)*(ev T (radiusPoly b)*ev T (radiusPoly c))) := by
+  rw [← map_mul]
+  exact ev_noSq inj ha (fun h => ((radius_prime ha).dvd_or_dvd h).elim
+    (radius_not_dvd hab) (radius_not_dvd hac))
+
+theorem ev_radius (T : V I) (a : ℤ × ℤ) (i : I) :
+    ev T (radiusPoly a) i = (T i - (a.1:ℚ))^2 + (a.2:ℚ) := by
+  simp [ev_apply,radiusPoly,dxPoly]
+
+end
+end SolymosiDeZeeuw.Auxiliary
+
+/- Local integrality and a finite-image principle. -/
+namespace SolymosiDeZeeuw.Auxiliary
+
+open Set
+noncomputable section
+
+def Regular (p : ℕ) (x : ℚ) : Prop := ¬ p ∣ x.den
+
+variable {p : ℕ} {x y : ℚ}
+
+theorem reg_int (hp : p.Prime) (a : ℤ) : Regular p (a:ℚ) := by
+  simpa [Regular] using hp.not_dvd_one
+
+theorem reg_nat (hp : p.Prime) (a : ℕ) : Regular p (a:ℚ) := by
+  simpa [Regular] using hp.not_dvd_one
+
+theorem Regular.neg (h : Regular p x) : Regular p (-x) := by simpa [Regular] using h
+
+theorem Regular.add (h : Regular p x) (h' : Regular p y) (hp : p.Prime) : Regular p (x+y) :=
+  fun d => (hp.dvd_mul.mp (d.trans (Rat.add_den_dvd _ _))).elim h h'
+
+theorem Regular.mul (h : Regular p x) (h' : Regular p y) (hp : p.Prime) : Regular p (x*y) :=
+  fun d => (hp.dvd_mul.mp (d.trans (Rat.mul_den_dvd _ _))).elim h h'
+
+theorem reg_scale (hp : p.Prime) {m n : ℕ} (hmn : m ∣ n)
+    (hx : Regular p ((m:ℚ)*y)) : Regular p ((n:ℚ)*y) := by
+  obtain ⟨w,rfl⟩ := hmn
+  rw [Nat.cast_mul,mul_comm (m:ℚ),mul_assoc]
+  exact (reg_nat hp _).mul hx hp
+
+theorem reg_factor (hp : p.Prime) {b : ℤ} (h : x*y = (b:ℚ)) :
+    Regular p x ∨ Regular p y := by
+  by_contra bad
+  have dx : p ∣ x.den := Classical.byContradiction fun h => bad (.inl h)
+  have dy : p ∣ y.den := Classical.byContradiction fun h => bad (.inr h)
+  have eq : x.num*y.num = b*x.den*y.den := by
+    have e : (x.num:ℚ)*y.num = (b:ℚ)*x.den*y.den := by
+      rw [← Rat.mul_den_eq_num,← Rat.mul_den_eq_num,← h]
+      ring
+    exact_mod_cast e
+  have dvd : p ∣ x.num.natAbs*y.num.natAbs := by
+    rw [← Int.natAbs_mul,eq,Int.natAbs_mul,Int.natAbs_natCast]
+    exact dvd_mul_of_dvd_right dy _
+  rcases hp.dvd_mul.mp dvd with d | d
+  · exact hp.not_dvd_one (x.reduced.gcd_eq_one ▸ Nat.dvd_gcd d dx : p ∣ 1)
+  · exact hp.not_dvd_one (y.reduced.gcd_eq_one ▸ Nat.dvd_gcd d dy : p ∣ 1)
+
+def gap (s : Bool) (t r : ℚ) (a : ℤ × ℤ) : ℚ :=
+  (if s then r else -r) - (t-(a.1:ℚ))
+
+variable {a : ℤ × ℤ} {t r : ℚ}
+
+theorem gap_prod (h : r^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)) :
+    gap true t r a * gap false t r a = ((-a.2:ℤ):ℚ) := by
+  simp only [gap,↓reduceIte,Bool.false_eq_true,Int.cast_neg]
+  linear_combination -h
+
+theorem gap_prime (h : r^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)) (hp : p.Prime) :
+    ∃ s, Regular p (gap s t r a) := by
+  exact (reg_factor hp (gap_prod h)).elim (fun z => ⟨true,z⟩) (fun z => ⟨false,z⟩)
+
+theorem gap_any (h : r^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)) (hp : p.Prime) (ht : Regular p t)
+    (s : Bool) : Regular p (gap s t r a) := by
+  have v := ht.add (reg_int hp a.1).neg hp
+  have w := (v.add v hp).neg
+  obtain ⟨e,he⟩ := gap_prime h hp
+  by_cases same : e = s
+  · exact same ▸ he
+  have eq : gap s t r a = -gap e t r a + -((t + -(a.1:ℚ)) + (t + -(a.1:ℚ))) := by
+    cases e <;> cases s <;> simp [gap] at same ⊢ <;> ring
+  rw [eq]
+  exact he.neg.add w hp
+
+theorem gap_real (h : r^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)) :
+    ∃ s, |gap s t r a| ≤ |(a.2:ℚ)| + 1 := by
+  by_contra! bad
+  have e := congrArg abs (gap_prod h)
+  rw [abs_mul,Int.cast_neg,abs_neg] at e
+  have big : 1 < |gap true t r a| := by linarith [bad true,abs_nonneg (a.2:ℚ)]
+  have ge := mul_le_mul_of_nonneg_right big.le (abs_nonneg (gap false t r a))
+  linarith [bad false]
+
+
+variable {I : Type} {R : I → Prop} {P : I → ℕ → Prop} {f g : I → ℚ}
+
+def Controlled (R : I → Prop) (P : I → ℕ → Prop) (f : I → ℚ) : Prop :=
+  ∃ (d : ℕ) (c : ℚ), 0 < d ∧ 0 ≤ c ∧ (∀ i, R i → |f i| ≤ c) ∧
+    ∀ i p, p.Prime → P i p → Regular p ((d:ℚ)*f i)
+
+theorem Controlled.add (hf : Controlled R P f) (hg : Controlled R P g) : Controlled R P (f+g) := by
+  obtain ⟨d,c,hd,hc,hf,h⟩ := hf
+  obtain ⟨e,b,he,hb,hg,k⟩ := hg
+  refine ⟨d*e,c+b,mul_pos hd he,add_nonneg hc hb,fun i hi =>
+    (abs_add_le _ _).trans (add_le_add (hf i hi) (hg i hi)),?_⟩
+  intro i p hp hi
+  rw [Pi.add_apply,mul_add]
+  exact (reg_scale hp (dvd_mul_right d e) (h i p hp hi)).add
+    (reg_scale hp (dvd_mul_left e d) (k i p hp hi)) hp
+
+theorem Controlled.mul (hf : Controlled R P f) (hg : Controlled R P g) : Controlled R P (f*g) := by
+  obtain ⟨d,c,hd,hc,hf,h⟩ := hf
+  obtain ⟨e,b,he,hb,hg,k⟩ := hg
+  refine ⟨d*e,c*b,mul_pos hd he,mul_nonneg hc hb,?_,?_⟩
+  · intro i hi
+    rw [Pi.mul_apply,abs_mul]
+    exact mul_le_mul (hf i hi) (hg i hi) (abs_nonneg _) hc
+  intro i p hp hi
+  rw [Pi.mul_apply,Nat.cast_mul,mul_mul_mul_comm]
+  exact (h i p hp hi).mul (k i p hp hi) hp
+
+theorem controlled_adjoin {S : Set (I → ℚ)}
+    (gen : ∀ g ∈ S, Controlled R P g) (hf : f ∈ Algebra.adjoin ℚ S) :
+    Controlled R P f := by
+  induction hf using Algebra.adjoin_induction with
+  | mem x hx => exact gen x hx
+  | algebraMap q =>
+    refine ⟨q.den,|q|,q.den_pos,abs_nonneg _,fun _ _ => le_rfl,?_⟩
+    intro i p hp _
+    change Regular p ((q.den:ℚ)*q)
+    rw [Rat.den_mul_eq_num]
+    exact reg_int hp _
+  | add x y _ _ hx hy => exact hx.add hy
+  | mul x y _ _ hx hy => exact hx.mul hy
+
+theorem controlled_generator {c : ℚ} (hc : 0 ≤ c) (h : ∀ i, R i → |f i| ≤ c)
+    (k : ∀ i p, p.Prime → P i p → Regular p (f i)) : Controlled R P f := by
+  exact ⟨1,c,one_pos,hc,h,by simpa using k⟩
+
+theorem integer_of_reg {x : ℚ} (h : ∀ p : ℕ, p.Prime → Regular p x) : (x.num:ℚ) = x := by
+  have d : x.den = 1 := by
+    by_contra ne
+    obtain ⟨p,hp,hd⟩ := Nat.exists_prime_and_dvd ne
+    exact h p hp hd
+  simpa [d] using x.num_div_den
+
+theorem finite_uniform {S : Set I} {d : ℕ} {c : ℚ} (hd : 0 < d)
+    (bound : ∀ i ∈ S, |f i| ≤ c)
+    (intg : ∀ i ∈ S, ∀ p : ℕ, p.Prime → Regular p ((d:ℚ)*f i))
+    (fib : ∀ r : ℚ, {i | f i = r}.Finite) : S.Finite := by
+  let N := ⌈(d:ℚ)*c⌉
+  have dn : (0:ℚ) < d := by exact_mod_cast hd
+  apply ((Set.finite_Icc (-N) N).biUnion (fun z _ => fib ((z:ℚ)/d))).subset
+  intro i hi
+  let v := (d:ℚ)*f i
+  have eq : (v.num:ℚ) = v := integer_of_reg (intg i hi)
+  have le : |(v.num:ℚ)| ≤ (N:ℚ) := by
+    rw [eq]
+    change |(d:ℚ)*f i| ≤ _
+    rw [abs_mul,abs_of_pos dn]
+    exact (mul_le_mul_of_nonneg_left (bound i hi) dn.le).trans (Int.le_ceil _)
+  have mem : v.num ∈ Set.Icc (-N) N := by
+    have ge := abs_le.mp le
+    exact ⟨by exact_mod_cast ge.1,by exact_mod_cast ge.2⟩
+  refine Set.mem_iUnion.mpr ⟨v.num,Set.mem_iUnion.mpr ⟨mem,?_⟩⟩
+  exact (eq_div_iff dn.ne').mpr ((mul_comm _ _).trans eq.symm)
+
+theorem finite_covered {J : Type} [Fintype J] (R : J → I → Prop) (P : J → I → ℕ → Prop)
+    (ctrl : ∀ j, Controlled (R j) (P j) f) (fib : ∀ r : ℚ, {i | f i = r}.Finite) :
+    {i | (∃ j, R j i) ∧ ∀ p : ℕ, p.Prime → ∃ j, P j i p}.Finite := by
+  classical
+  unfold Controlled at ctrl
+  choose d c hd hc h k using ctrl
+  apply finite_uniform (f:=f) (d:=∏ j, d j) (c:=∑ j, c j)
+    (Finset.prod_pos (fun j _ => hd j)) _ _ fib
+  · rintro i ⟨⟨j,hj⟩,_⟩
+    exact (h j i hj).trans (Finset.single_le_sum (f:=c) (fun l _ => hc l) (Finset.mem_univ j))
+  · rintro i ⟨_,hi⟩ p hp
+    obtain ⟨j,hj⟩ := hi p hp
+    exact reg_scale hp (Finset.dvd_prod_of_mem _ (Finset.mem_univ j)) (k j i p hp hj)
+
+end
+end SolymosiDeZeeuw.Auxiliary
+
+/- Polynomials of filtered degree six in three quadratic roots. -/
+namespace SolymosiDeZeeuw.Auxiliary
+
+open Set Polynomial Module
+noncomputable section
+
+variable {I : Type} {T : V I} {B : Subalgebra ℚ (V I)}
+abbrev Co (n : ℕ) := Fin n → ℚ
+
+def polyL (T : V I) (n : ℕ) : Co n →ₗ[ℚ] V I where
+  toFun u := ∑ i, u i • T^i.val
+  map_add' u v := by simp [add_smul,Finset.sum_add_distrib]
+  map_smul' r u := by simp [Finset.smul_sum,smul_smul]
+
+theorem polyL_succ (T : V I) {n : ℕ} (u : Co (n+1)) :
+    polyL T (n+1) u = algebraMap ℚ (V I) (u 0) + T*polyL T n (fun i => u i.succ) := by
+  change (∑ i, u i • T^i.val) = _ + T * (∑ i : Fin n, u i.succ • T^i.val)
+  rw [Fin.sum_univ_succ,Finset.mul_sum]
+  simp only [Fin.val_zero,pow_zero,Fin.val_succ,pow_succ',Algebra.smul_def,mul_one]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i _
   ring
 
-private theorem rational_three (a b c : ℚ × ℚ)
+theorem polyL_mem (T : V I) {n : ℕ} (u : Co n) :
+    polyL T n u ∈ (ev T).range := by
+  refine ⟨∑ i, C (u i)*X^i.val,?_⟩
+  simp [ev,polyL,Algebra.smul_def]
+
+theorem polyL_inj [Infinite I] (inj : Function.Injective T) (n : ℕ) :
+    Function.Injective (polyL T n) := by
+  intro u v h
+  have eq : (∑ i, C (u i)*X^i.val : ℚ[X]) = ∑ i, C (v i)*X^i.val := by
+    apply ev_inj inj
+    simpa [ev,polyL,Algebra.smul_def] using h
+  funext i
+  have coeff (w : Co n) : (∑ j, C (w j)*X^j.val : ℚ[X]).coeff i.val = w i := by
+    rw [finsetSum_coeff,Finset.sum_eq_single i]
+    · simp
+    · intro j _ hji
+      exact (coeff_C_mul_X_pow _ _ _).trans (if_neg (fun he => hji (Fin.ext he.symm)))
+    · simp
+  exact (coeff u).symm.trans ((congrArg (fun p : ℚ[X] => p.coeff i.val) eq).trans (coeff v))
+
+/-- Degree in T, with coefficients in the algebra of locally bounded functions. -/
+def Weight (B : Subalgebra ℚ (V I)) (T : V I) : ℕ → V I → Prop
+  | 0, f => f ∈ B
+  | n+1, f => ∃ a ∈ B, ∃ g, Weight B T n g ∧ f = a + T*g
+
+variable {n : ℕ} {f g y : V I}
+
+theorem weight_add (hf : Weight B T n f) (hg : Weight B T n g) : Weight B T n (f+g) := by
+  induction n generalizing f g with
+  | zero => exact B.add_mem hf hg
+  | succ n ih =>
+    obtain ⟨a,ha,u,hu,rfl⟩ := hf
+    obtain ⟨b,hb,v,hv,rfl⟩ := hg
+    exact ⟨_,B.add_mem ha hb,_,ih hu hv,by ring⟩
+
+theorem weight_mul (hg : g ∈ B) (hf : Weight B T n f) : Weight B T n (f*g) := by
+  induction n generalizing f with
+  | zero => exact B.mul_mem hf hg
+  | succ n ih =>
+    obtain ⟨a,ha,u,hu,rfl⟩ := hf
+    exact ⟨_,B.mul_mem ha hg,_,ih hu,by ring⟩
+
+theorem weight_more (hf : Weight B T n f) : Weight B T (n+1) f := by
+  induction n generalizing f with
+  | zero => exact ⟨f,hf,0,B.zero_mem,by ring⟩
+  | succ n ih =>
+    obtain ⟨a,ha,u,hu,rfl⟩ := hf
+    exact ⟨a,ha,u,ih hu,rfl⟩
+
+theorem weight_poly (u : Co (n+1)) : Weight B T n (polyL T (n+1) u) := by
+  induction n with
+  | zero =>
+    rw [polyL_succ]
+    simp [polyL,Weight]
+  | succ n ih => exact ⟨_,B.algebraMap_mem _,_,ih _,polyL_succ T u⟩
+
+def SimpleRoot (B : Subalgebra ℚ (V I)) (T y : V I) : Prop :=
+  y - T ∈ B ∨ y + T ∈ B
+
+theorem weight_root (hy : SimpleRoot B T y) (hf : Weight B T n f) :
+    Weight B T (n+1) (f*y) := by
+  rcases hy with h | h
+  · rw [show f*y = f*(y-T) + (0+T*f) by ring]
+    exact weight_add (weight_more (weight_mul h hf)) ⟨_,B.zero_mem,_,hf,rfl⟩
+  · rw [show f*y = f*(y+T) + (0+T*(f*(-1))) by ring]
+    exact weight_add (weight_more (weight_mul h hf)) ⟨_,B.zero_mem,_,
+      weight_mul (B.neg_mem B.one_mem) hf,rfl⟩
+
+def Peel (B : Subalgebra ℚ (V I)) (T : V I) : Prop :=
+  ∀ x ∈ B, ∃ c : ℚ, T*x - algebraMap ℚ (V I) c*T ∈ B
+
+theorem normalized (peel : Peel B T) (hf : Weight B T n f) :
+    ∃ u : Co n, f - T*polyL T n u ∈ B := by
+  induction n generalizing f with
+  | zero => exact ⟨0,by rw [map_zero,mul_zero,sub_zero]; exact hf⟩
+  | succ n ih =>
+    obtain ⟨a,ha,g,hg,rfl⟩ := hf
+    obtain ⟨u,hu⟩ := ih hg
+    obtain ⟨c,hc⟩ := peel _ hu
+    refine ⟨Fin.cons c u,?_⟩
+    rw [polyL_succ]
+    simp only [Fin.cons_zero,Fin.cons_succ]
+    convert B.add_mem ha hc using 1
+    ring
+
+
+variable {E F : Type} [AddCommGroup E] [Module ℚ E] [AddCommGroup F] [Module ℚ F]
+  {A : Subalgebra ℚ (V I)} {good : Subalgebra ℚ (V I) → Prop}
+
+structure Block (E : Type) [AddCommGroup E] [Module ℚ E] (A : Subalgebra ℚ (V I))
+    (T : V I) (good : Subalgebra ℚ (V I) → Prop) (n : ℕ) where
+  L : E →ₗ[ℚ] V I
+  inj : Function.Injective L
+  mem : ∀ u, L u ∈ A
+  wt : ∀ B, good B → ∀ u, Weight B T n (L u)
+
+def polyBlock [Infinite I] (inj : Function.Injective T) (good : Subalgebra ℚ (V I) → Prop)
+    (n : ℕ) : Block (Co (n+1)) (ev T).range T good n :=
+  ⟨polyL T _,polyL_inj inj _,polyL_mem T,fun _ _ => weight_poly⟩
+
+def pairL (y : V I) (P : E →ₗ[ℚ] V I) (Q : F →ₗ[ℚ] V I) : E × F →ₗ[ℚ] V I where
+  toFun u := P u.1 + Q u.2*y
+  map_add' u v := by simp only [Prod.fst_add,Prod.snd_add,map_add]; ring
+  map_smul' r u := by simp [smul_add]
+
+def joinBlock (hy : y^2 ∈ A) (ns : NoSq A (y^2))
+    (root : ∀ B, good B → SimpleRoot B T y)
+    (P : Block E A T good (n+1)) (Q : Block F A T good n) :
+    Block (E × F) (extend A y hy) T good (n+1) where
+  L := pairL y P.L Q.L
+  inj := by
+    rw [← LinearMap.ker_eq_bot,LinearMap.ker_eq_bot']
+    rintro ⟨u,v⟩ h
+    have hh := pair_zero ns (P.mem u) (Q.mem v) h
+    exact Prod.ext (P.inj (hh.1.trans (map_zero _).symm)) (Q.inj (hh.2.trans (map_zero _).symm))
+  mem u := ⟨_,P.mem u.1,_,Q.mem u.2,rfl⟩
+  wt B hb u := weight_add (P.wt B hb u.1) (weight_root (root B hb) (Q.wt B hb u.2))
+
+/-- The quotient by a bounded algebra sees only the n positive powers of T. -/
+theorem bound_rank [FiniteDimensional ℚ E] (P : Block E A T good n)
+    (hB : good B) (peel : Peel B T) :
+    finrank ℚ (LinearMap.range (B.toSubmodule.mkQ.comp P.L)) ≤ n := by
+  let M : Co n →ₗ[ℚ] V I := (LinearMap.mulLeft ℚ T).comp (polyL T n)
+  let R := B.toSubmodule.mkQ.comp M
+  have sub : LinearMap.range (B.toSubmodule.mkQ.comp P.L) ≤ LinearMap.range R := by
+    rintro _ ⟨u,rfl⟩
+    obtain ⟨v,hv⟩ := normalized peel (P.wt B hB u)
+    refine ⟨v,Eq.symm (sub_eq_zero.mp ?_)⟩
+    change B.toSubmodule.mkQ (P.L u) - B.toSubmodule.mkQ (T*polyL T n v) = 0
+    rw [← map_sub]
+    exact (Submodule.Quotient.mk_eq_zero _).mpr hv
+  exact (Submodule.finrank_mono sub).trans (R.finrank_range_le.trans (by simp [Co]))
+
+abbrev Signs := Bool × Bool × Bool
+
+private theorem small_kernel [FiniteDimensional ℚ E] {J : Type} [Fintype J]
+    {G : J → Type} [∀ i, AddCommGroup (G i)] [∀ i, Module ℚ (G i)]
+    [∀ i, FiniteDimensional ℚ (G i)] (card : Fintype.card J < 8)
+    (cut : ∀ i, finrank ℚ (G i) ≤ 6) (dim : finrank ℚ E = 44)
+    (M : E →ₗ[ℚ] (∀ i, G i) × ℚ) : ∃ u, M u = 0 ∧ u ≠ 0 := by
+  have sum : finrank ℚ (∀ i, G i) ≤ Fintype.card J * 6 := by
+    rw [finrank_pi_fintype]
+    exact (Finset.sum_le_sum (s:=Finset.univ) (fun i _ => cut i)).trans (by simp)
+  have small : finrank ℚ ((∀ i, G i) × ℚ) < finrank ℚ E := by
+    rw [finrank_prod,dim,finrank_self]
+    omega
+  obtain ⟨u,hu,nz⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
+    (LinearMap.ker_ne_bot_of_finrank_lt (f:=M) small)
+  exact ⟨u,hu,nz⟩
+
+theorem auxiliary [FiniteDimensional ℚ E] [Nonempty I] (P : Block E A T good 6)
+    (dim : finrank ℚ E = 44) (rig : Rigid A) (missing : Signs)
+    (U : Signs → Subalgebra ℚ (V I)) (ok : ∀ s, good (U s)) (peel : ∀ s, Peel (U s) T) :
+    ∃ f : V I, (∀ s, s ≠ missing → f ∈ U s) ∧ ∀ c : ℚ, {i | f i = c}.Finite := by
+  classical
+  let J : Type := {s : Signs // s ≠ missing}
+  let R := fun s : J => (U s.val).toSubmodule.mkQ.comp P.L
+  let D := ∀ s : J, LinearMap.range (R s)
+  let i₀ := Classical.arbitrary I
+  let M : E →ₗ[ℚ] D × ℚ := (LinearMap.pi (fun s : J => (R s).rangeRestrict)).prod
+    ((LinearMap.proj i₀).comp P.L)
+  have card : Fintype.card J < 8 := by
+    have h := Fintype.card_subtype_lt (p:=fun s => s ≠ missing) (x:=missing) (by simp)
+    exact lt_of_lt_of_eq h (by decide)
+  obtain ⟨u,eq,nz⟩ := small_kernel (G:=fun s : J => LinearMap.range (R s))
+    card (fun s => bound_rank P (ok s.val) (peel s.val)) dim M
+  have zero : P.L u i₀ = 0 := congrArg Prod.snd eq
+  refine ⟨P.L u,?_,?_⟩
+  · intro s hs
+    have h : R ⟨s,hs⟩ u = 0 :=
+      congrArg Subtype.val (congrFun (congrArg Prod.fst eq) (⟨s,hs⟩ : J))
+    exact (Submodule.Quotient.mk_eq_zero _).mp h
+  · intro c
+    have ne : P.L u - algebraMap ℚ (V I) c ≠ 0 := by
+      intro h
+      have hc : P.L u = algebraMap ℚ (V I) c := sub_eq_zero.mp h
+      have cc : c = 0 := (congrFun hc i₀).symm.trans zero
+      exact nz (P.inj (by rw [hc,cc,map_zero,map_zero]))
+    apply (rig _ (A.sub_mem (P.mem u) (A.algebraMap_mem c)) ne).subset
+    intro i hi
+    exact sub_eq_zero.mpr (show P.L u i = c from hi)
+
+end
+end SolymosiDeZeeuw.Auxiliary
+
+/- A missing sign yields a nonconstant auxiliary function with finite image. -/
+namespace SolymosiDeZeeuw.Auxiliary
+
+open Set Module
+noncomputable section
+
+variable {I : Type} {T y z w : V I} {a b c : ℤ × ℤ}
+
+theorem three_root_block [Infinite I] (inj : Function.Injective T)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
+    (ey : y^2 = ev T (radiusPoly a)) (ez : z^2 = ev T (radiusPoly b))
+    (ew : w^2 = ev T (radiusPoly c))
+    (U : Signs → Subalgebra ℚ (V I)) (peel : ∀ s, Peel (U s) T)
+    (roots : ∀ s, SimpleRoot (U s) T y ∧ SimpleRoot (U s) T z ∧ SimpleRoot (U s) T w)
+    (missing : Signs) :
+    ∃ f : V I, (∀ s, s ≠ missing → f ∈ U s) ∧ ∀ d : ℚ, {i | f i = d}.Finite := by
+  let A := (ev T).range
+  have h1 : y^2 ∈ A := ⟨_,ey.symm⟩
+  have h2 : z^2 ∈ A := ⟨_,ez.symm⟩
+  have h3 : w^2 ∈ A := ⟨_,ew.symm⟩
+  have r := ev_rigid inj
+  have n1 : NoSq A (y^2) := by rw [ey]; exact ev_single inj ha
+  have n2 : NoSq A (z^2) := by rw [ez]; exact ev_single inj hb
+  have n3 : NoSq A (w^2) := by rw [ew]; exact ev_single inj hc
+  have n12 : NoSq A (y^2*z^2) := by rw [ey,ez]; exact ev_pair inj ha hab
+  have n13 : NoSq A (y^2*w^2) := by rw [ey,ew]; exact ev_pair inj ha hac
+  have n23 : NoSq A (z^2*w^2) := by rw [ez,ew]; exact ev_pair inj hb hbc
+  have n123 : NoSq A (y^2*(z^2*w^2)) := by rw [ey,ez,ew]; exact ev_triple inj ha hab hac
+  have r1 := extend_rigid r h1 n1
+  have nz := extend_noSq r h1 n1 h2 n2 n12
+  have nw := extend_noSq r h1 n1 h3 n3 n13
+  have nzw := extend_noSq r h1 n1 (A.mul_mem h2 h3) n23 n123
+  have hz := lower_le h1 h2
+  have hw := lower_le h1 h3
+  have nw' := extend_noSq r1 hz nz hw nw nzw
+  have r2 := extend_rigid r1 hz nz
+  have r3 := extend_rigid r2 (lower_le hz hw) nw'
+  let good := fun B => SimpleRoot B T y ∧ SimpleRoot B T z ∧ SimpleRoot B T w
+  let P := polyBlock inj good
+  let Q := fun n : ℕ => joinBlock h1 n1 (good:=good) (fun _ h => h.1) (P (n+1)) (P n)
+  let R := fun n : ℕ => joinBlock hz nz (good:=good) (fun _ h => h.2.1) (Q (n+1)) (Q n)
+  let L := joinBlock (lower_le hz hw) nw' (good:=good) (fun _ h => h.2.2) (R 4) (R 3)
+  exact auxiliary L (by simp [Co,finrank_prod]) r3 missing U roots peel
+
+def gapV (T y : V I) (a : ℤ × ℤ) (s : Bool) : V I := fun i => gap s (T i) (y i) a
+
+theorem gap_simple {B : Subalgebra ℚ (V I)} {s : Bool} (h : gapV T y a s ∈ B) :
+    SimpleRoot B T y := by
+  have d := B.sub_mem h (B.algebraMap_mem (a.1:ℚ))
+  cases s
+  · right
+    convert B.neg_mem d using 1
+    funext i
+    change y i + T i = -(gap false (T i) (y i) a - (a.1:ℚ))
+    simp [gap]; ring
+  · left
+    convert d using 1
+    funext i
+    change y i - T i = gap true (T i) (y i) a - (a.1:ℚ)
+    simp [gap]; ring
+
+theorem gap_mul {B : Subalgebra ℚ (V I)} {s : Bool} (h : gapV T y a s ∈ B)
+    (eq : y^2 = ev T (radiusPoly a)) : T * gapV T y a s ∈ B := by
+  have m := B.add_mem
+    (B.mul_mem (B.algebraMap_mem ((1:ℚ)/2)) (B.sub_mem (B.algebraMap_mem (a.2:ℚ)) (B.pow_mem h 2)))
+    (B.mul_mem (B.algebraMap_mem (a.1:ℚ)) h)
+  convert m using 1
+  funext i
+  have e : (y i)^2 = (T i-(a.1:ℚ))^2+(a.2:ℚ) := (congrFun eq i).trans (ev_radius _ _ _)
+  change T i * gap s (T i) (y i) a = 1/2 * ((a.2:ℚ) - (gap s (T i) (y i) a)^2)
+    + (a.1:ℚ)*gap s (T i) (y i) a
+  cases s <;> simp only [gap,Bool.false_eq_true,↓reduceIte] <;> linear_combination e/2
+
+theorem peel_adjoin {S : Set (V I)} (gen : ∀ x ∈ S, T*x ∈ Algebra.adjoin ℚ S) :
+    Peel (Algebra.adjoin ℚ S) T := by
+  let B := Algebra.adjoin ℚ S
+  intro x hx
+  induction hx using Algebra.adjoin_induction with
+  | mem x hx => exact ⟨0,by simpa using gen x hx⟩
+  | algebraMap r => exact ⟨r,by rw [mul_comm,sub_self]; exact B.zero_mem⟩
+  | add x y _ _ ih ik =>
+    obtain ⟨r,hr⟩ := ih
+    obtain ⟨s,hs⟩ := ik
+    refine ⟨r+s,?_⟩
+    rw [map_add]
+    convert B.add_mem hr hs using 1
+    ring
+  | mul x y _ hy ih ik =>
+    obtain ⟨r,hr⟩ := ih
+    obtain ⟨s,hs⟩ := ik
+    refine ⟨r*s,?_⟩
+    rw [map_mul]
+    convert B.add_mem (B.mul_mem hr hy) (B.mul_mem (B.algebraMap_mem r) hs) using 1
+    ring
+
+/-- One archimedean place and at most six denominator primes leave a sign unused. -/
+theorem missing_sign {t : ℚ} (small : t.den.primeFactors.card ≤ 6)
+    (R : Signs → Prop) (P : Signs → ℕ → Prop) (real : ∃ s, R s)
+    (prime : ∀ p : ℕ, p.Prime → ∃ s, P s p)
+    (other : ∀ p : ℕ, p.Prime → Regular p t → ∀ s, P s p) :
+    ∃ m : Signs, (∃ s : {s : Signs // s ≠ m}, R s.val) ∧
+      ∀ p : ℕ, p.Prime → ∃ s : {s : Signs // s ≠ m}, P s.val p := by
+  classical
+  obtain ⟨r,hr⟩ := real
+  have all : ∀ p : ℕ, ∃ s, p.Prime → P s p := by
+    intro p
+    by_cases hp : p.Prime
+    · obtain ⟨s,hs⟩ := prime p hp
+      exact ⟨s,fun _ => hs⟩
+    · exact ⟨r,fun h => (hp h).elim⟩
+  choose q hq using all
+  let K := insert r (t.den.primeFactors.image q)
+  have card : K.card < Fintype.card Signs := by
+    have le := (Finset.card_insert_le r (t.den.primeFactors.image q)).trans
+      (Nat.add_le_add_right (Finset.card_image_le.trans small) 1)
+    exact lt_of_le_of_lt le (by decide)
+  have miss : ∃ m, m ∉ K := by
+    by_contra! full
+    have allK : Finset.univ ⊆ K := fun s _ => full s
+    exact card.not_ge (by simpa using Finset.card_le_card allK)
+  obtain ⟨m,hm⟩ := miss
+  have ne : r ≠ m := fun eq => hm (eq ▸ (show r ∈ K from Finset.mem_insert_self _ _))
+  refine ⟨m,⟨⟨r,ne⟩,hr⟩,?_⟩
+  intro p hp
+  by_cases d : p ∣ t.den
+  · have mem := Nat.mem_primeFactors.mpr ⟨hp,d,t.den_nz⟩
+    have h : q p ∈ K := Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ mem)
+    exact ⟨⟨q p,fun eq => hm (eq ▸ h)⟩,hq p hp⟩
+  · exact ⟨⟨r,ne⟩,other p hp d r⟩
+
+theorem finite_six_system [Infinite I] (inj : Function.Injective T)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
+    (ey : y^2 = ev T (radiusPoly a)) (ez : z^2 = ev T (radiusPoly b))
+    (ew : w^2 = ev T (radiusPoly c)) :
+    {i | (T i).den.primeFactors.card ≤ 6}.Finite := by
+  classical
+  let Y := gapV T y a
+  let Z := gapV T z b
+  let W := gapV T w c
+  let S := fun s : Signs => ({Y s.1,Z s.2.1,W s.2.2} : Set (V I))
+  let U := fun s => Algebra.adjoin ℚ (S s)
+  let R := fun (s : Signs) (i : I) =>
+    |Y s.1 i| ≤ |(a.2:ℚ)|+1 ∧ |Z s.2.1 i| ≤ |(b.2:ℚ)|+1 ∧ |W s.2.2 i| ≤ |(c.2:ℚ)|+1
+  let P := fun (s : Signs) (i : I) (p : ℕ) =>
+    Regular p (Y s.1 i) ∧ Regular p (Z s.2.1 i) ∧ Regular p (W s.2.2 i)
+  have my (s : Signs) : Y s.1 ∈ U s := Algebra.subset_adjoin (by simp [S])
+  have mz (s : Signs) : Z s.2.1 ∈ U s := Algebra.subset_adjoin (by simp [S])
+  have mw (s : Signs) : W s.2.2 ∈ U s := Algebra.subset_adjoin (by simp [S])
+  have peel (s : Signs) : Peel (U s) T := by
+    apply peel_adjoin
+    intro u hu
+    simp only [S,Set.mem_insert_iff,Set.mem_singleton_iff] at hu
+    rcases hu with rfl | rfl | rfl
+    · exact gap_mul (my s) ey
+    · exact gap_mul (mz s) ez
+    · exact gap_mul (mw s) ew
+  have roots (s : Signs) : SimpleRoot (U s) T y ∧ SimpleRoot (U s) T z ∧ SimpleRoot (U s) T w :=
+    ⟨gap_simple (my s),gap_simple (mz s),gap_simple (mw s)⟩
+  let J := fun m : Signs => {s : Signs // s ≠ m}
+  let C := fun m : Signs => {i | (∃ s : J m, R s.val i) ∧
+    ∀ p : ℕ, p.Prime → ∃ s : J m, P s.val i p}
+  have fin (m : Signs) : (C m).Finite := by
+    obtain ⟨f,mem,fib⟩ := three_root_block inj ha hb hc hab hac hbc ey ez ew U peel roots m
+    refine finite_covered (J:=J m) (fun s => R s.val) (fun s => P s.val) ?_ fib
+    intro s
+    apply controlled_adjoin _ (mem s.val s.property)
+    intro g hg
+    simp only [S,Set.mem_insert_iff,Set.mem_singleton_iff] at hg
+    rcases hg with rfl | rfl | rfl
+    · exact controlled_generator (add_nonneg (abs_nonneg _) zero_le_one)
+        (fun _ h => h.1) (fun _ _ _ h => h.1)
+    · exact controlled_generator (add_nonneg (abs_nonneg _) zero_le_one)
+        (fun _ h => h.2.1) (fun _ _ _ h => h.2.1)
+    · exact controlled_generator (add_nonneg (abs_nonneg _) zero_le_one)
+        (fun _ h => h.2.2) (fun _ _ _ h => h.2.2)
+  apply (Set.finite_iUnion fin).subset
+  intro i hi
+  have yr : (y i)^2 = (T i-(a.1:ℚ))^2+(a.2:ℚ) := (congrFun ey i).trans (ev_radius _ _ _)
+  have zr : (z i)^2 = (T i-(b.1:ℚ))^2+(b.2:ℚ) := (congrFun ez i).trans (ev_radius _ _ _)
+  have wr : (w i)^2 = (T i-(c.1:ℚ))^2+(c.2:ℚ) := (congrFun ew i).trans (ev_radius _ _ _)
+  apply Set.mem_iUnion.mpr
+  apply missing_sign (t:=T i) hi (fun s => R s i) (fun s => P s i)
+  · obtain ⟨u,hu⟩ := gap_real yr
+    obtain ⟨v,hv⟩ := gap_real zr
+    obtain ⟨r,hr⟩ := gap_real wr
+    exact ⟨⟨u,v,r⟩,hu,hv,hr⟩
+  · intro p hp
+    obtain ⟨u,hu⟩ := gap_prime yr hp
+    obtain ⟨v,hv⟩ := gap_prime zr hp
+    obtain ⟨r,hr⟩ := gap_prime wr hp
+    exact ⟨⟨u,v,r⟩,hu,hv,hr⟩
+  · intro p hp reg s
+    exact ⟨gap_any yr hp reg _,gap_any zr hp reg _,gap_any wr hp reg _⟩
+
+end
+end SolymosiDeZeeuw.Auxiliary
+
+namespace SolymosiDeZeeuw.PrimeSupport
+open SolymosiDeZeeuw.Auxiliary SolymosiDeZeeuw.PrimePower
+
+/-- Three positive, distinct integral distance quadratics suffice for a
+denominator supported on any six primes. Neither their values nor their
+exponents are fixed. -/
+theorem finite_integral_six (a b c : ℤ × ℤ)
     (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
     (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    {t : ℚ | t.den.primeFactors.card ≤ 3 ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
+    {t : ℚ | t.den.primeFactors.card ≤ 6 ∧ squareAt (integralPair a) t ∧
+        squareAt (integralPair b) t ∧ squareAt (integralPair c) t}.Finite := by
+  classical
+  let S := {t : ℚ | t.den.primeFactors.card ≤ 6 ∧ squareAt (integralPair a) t ∧
+    squareAt (integralPair b) t ∧ squareAt (integralPair c) t}
+  change S.Finite
+  by_contra inf
+  have : Infinite S := (show S.Infinite from inf).to_subtype
+  let T : V S := Subtype.val
+  have choose_root (d : ℤ × ℤ) (h : ∀ i : S, squareAt (integralPair d) (T i)) :
+      ∃ y : V S, y^2 = ev T (radiusPoly d) := by
+    unfold squareAt at h
+    choose y hy using h
+    exact ⟨y,funext fun i => (hy i).trans (ev_radius T d i).symm⟩
+  obtain ⟨y,ey⟩ := choose_root a (fun i => i.property.2.1)
+  obtain ⟨z,ez⟩ := choose_root b (fun i => i.property.2.2.1)
+  obtain ⟨w,ew⟩ := choose_root c (fun i => i.property.2.2.2)
+  have fin := finite_six_system (T:=T) Subtype.val_injective ha hb hc hab hac hbc ey ez ew
+  exact Set.infinite_univ (α:=↥S) (fin.subset (fun i _ => i.property.1))
+
+private theorem rational_six (a b c : ℚ × ℚ)
+    (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    {t : ℚ | t.den.primeFactors.card ≤ 6 ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
   let A : Fin 3 → ℚ × ℚ := ![a,b,c]
   have pos : ∀ i, 0 < (A i).2 := by intro i; fin_cases i <;> simp [A,ha,hb,hc]
   have inj : Function.Injective A := by
@@ -1159,7 +1349,7 @@ private theorem rational_three (a b c : ℚ × ℚ)
     apply inj
     apply dilate_inj hm
     rw [← hZ i,← hZ j,eq]
-  have f := finite_integral_three (Z 0) (Z 1) (Z 2) (zp _) (zp _) (zp _)
+  have f := finite_integral_six (Z 0) (Z 1) (Z 2) (zp _) (zp _) (zp _)
     (zi.ne (by decide)) (zi.ne (by decide)) (zi.ne (by decide))
   have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
   apply (f.preimage mi.injOn).subset
@@ -1169,14 +1359,14 @@ private theorem rational_three (a b c : ℚ × ℚ)
   rw [hZ,hZ,hZ]
   exact ⟨dilate_square m x,dilate_square m y,dilate_square m z⟩
 
-/-- Three fixed distance quadratics suffice for three varying primes.
+/-- Three fixed distance quadratics suffice for six varying primes.
 The positive integer multiplier may be chosen separately at each point,
 provided it is bounded uniformly. -/
-theorem finite_three_prime_triple (a b c : ℚ × ℚ)
+theorem finite_six_prime_triple (a b c : ℚ × ℚ)
     (ha : 0 < a.2) (hb : 0 < b.2) (hc : 0 < c.2)
     (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (B : ℕ) :
-    {t : ℚ | sparse 2 B t ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
-  let T (m : ℕ) := {t : ℚ | ((m:ℚ)*t).den.primeFactors.card ≤ 3 ∧
+    {t : ℚ | sparse 5 B t ∧ squareAt a t ∧ squareAt b t ∧ squareAt c t}.Finite := by
+  let T (m : ℕ) := {t : ℚ | ((m:ℚ)*t).den.primeFactors.card ≤ 6 ∧
     squareAt a t ∧ squareAt b t ∧ squareAt c t}
   have finite : (⋃ m ∈ Set.Icc 1 B, T m).Finite := by
     apply (Set.finite_Icc _ _).biUnion
@@ -1185,7 +1375,7 @@ theorem finite_three_prime_triple (a b c : ℚ × ℚ)
     have mn : (m:ℚ) ≠ 0 := by exact_mod_cast pos.ne'
     have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
     have di := dilate_inj pos
-    have f := rational_three (dilate m a) (dilate m b) (dilate m c)
+    have f := rational_six (dilate m a) (dilate m b) (dilate m c)
       (mul_pos (sq_pos_of_ne_zero mn) ha) (mul_pos (sq_pos_of_ne_zero mn) hb)
       (mul_pos (sq_pos_of_ne_zero mn) hc) (di.ne hab) (di.ne hac) (di.ne hbc)
     apply (f.preimage mi.injOn).subset
@@ -1197,16 +1387,102 @@ theorem finite_three_prime_triple (a b c : ℚ × ℚ)
 
 end SolymosiDeZeeuw.PrimeSupport
 
--- Credit: @er3s56.
-theorem OMA.solution : OMA.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_zeeuw_R1_H1_R3_H2_R1.H3 := by
-  intro n B A inj pos
-  by_cases h : n = 2
-  · subst n
-    change Fin 3 → ℚ × ℚ at A
-    apply (SolymosiDeZeeuw.PrimeSupport.finite_three_prime_triple (A 0) (A 1) (A 2)
+namespace SolymosiDeZeeuw.Chart
+open SolymosiDeZeeuw.PrimePower
+
+private def value (s : ℚ) (a : ℚ × ℚ) : ℚ := (s-a.1)^2 + a.2
+
+private def transformed (s : ℚ) (a : ℚ × ℚ) : ℚ × ℚ :=
+  ((a.1-s)/value s a, a.2/(value s a)^2)
+
+variable {a b c : ℚ × ℚ} {s t : ℚ}
+
+private theorem positive (s : ℚ) (ha : 0 < a.2) : 0 < value s a :=
+  add_pos_of_nonneg_of_pos (sq_nonneg _) ha
+
+private theorem transformed_pos (s : ℚ) (ha : 0 < a.2) : 0 < (transformed s a).2 :=
+  div_pos ha (sq_pos_of_pos (positive s ha))
+
+private theorem norm_identity (s : ℚ) (ha : 0 < a.2) :
+    (transformed s a).1^2 + (transformed s a).2 = (value s a)⁻¹ := by
+  have nz := (positive s ha).ne'
+  simp only [transformed]
+  field_simp
+  unfold value
+  ring
+
+private theorem transformed_ne (s : ℚ) (ha : 0 < a.2) (hb : 0 < b.2) (ne : a ≠ b) :
+    transformed s a ≠ transformed s b := by
+  intro eq
+  have val : value s a = value s b := by
+    apply inv_injective
+    rw [← norm_identity s ha,← norm_identity s hb,eq]
+  have x := congrArg Prod.fst eq
+  have y := congrArg Prod.snd eq
+  simp only [transformed,val] at x y
+  have nz := (positive s hb).ne'
+  exact ne (Prod.ext (sub_left_inj.mp ((div_left_inj' nz).mp x))
+    ((div_left_inj' (pow_ne_zero 2 nz)).mp y))
+
+private theorem transport_square (ha : 0 < a.2) (hs : squareAt a s) (ht : squareAt a t)
+    (ne : t ≠ s) : squareAt (transformed s a) (t-s)⁻¹ := by
+  obtain ⟨v,hv⟩ := hs
+  obtain ⟨y,hy⟩ := ht
+  have nz := (positive s ha).ne'
+  have diff := sub_ne_zero.mpr ne
+  refine ⟨y/((t-s)*v),?_⟩
+  change v^2 = value s a at hv
+  rw [div_pow,mul_pow,hv,hy]
+  simp only [transformed]
+  field_simp
+  unfold value
+  ring
+
+open SolymosiDeZeeuw.PrimeSupport SolymosiDeZeeuw.PrimePower
+
+private theorem finite_count (n B : ℕ) :
+    ∀ A : Fin ((if 2 ≤ n ∧ n ≤ 5 then 2 else max 1 (2^n-1))+1) → ℚ × ℚ,
+      Function.Injective A → (∀ i, 0 < (A i).2) →
+      {t : ℚ | sparse n B t ∧ ∀ i, squareAt (A i) t}.Finite := by
+  by_cases h : 2 ≤ n ∧ n ≤ 5
+  · rw [if_pos h]
+    intro A inj pos
+    apply (finite_six_prime_triple (A 0) (A 1) (A 2)
       (pos 0) (pos 1) (pos 2) (inj.ne (by decide)) (inj.ne (by decide))
       (inj.ne (by decide)) B).subset
+    rintro t ⟨⟨m,hm,hB,small⟩,points⟩
+    exact ⟨⟨m,hm,hB,small.trans (Nat.succ_le_succ h.2)⟩,points 0,points 1,points 2⟩
+  · rw [if_neg h]
+    intro A inj pos
+    exact finite_sparse_family A (fun i => (pos i).ne') inj n
+      (by rw [Fintype.card_fin]; exact Nat.lt_succ_self _) B
+
+end SolymosiDeZeeuw.Chart
+
+open SolymosiDeZeeuw.Chart SolymosiDeZeeuw.PrimePower SolymosiDeZeeuw.PrimeSupport
+
+-- Credit: @er3s56.
+theorem OMA.solution : OMA.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_zeeuw_R1_H1_R3_H2_R1.H3 := by
+  intro n B A inj pos U base
+  let good (s : ℚ) := {t : ℚ | sparse n B (t-s)⁻¹ ∧ ∀ i, squareAt (A i) t}
+  have fin : (⋃ s ∈ (U : Set ℚ), good s).Finite := by
+    apply U.finite_toSet.biUnion
+    intro s hs
+    have ti : Function.Injective (fun i => transformed s (A i)) :=
+      fun i j => by
+        intro eq
+        by_contra ne
+        exact transformed_ne s (pos i) (pos j) (inj.ne ne) eq
+    have f := finite_count n B (fun i => transformed s (A i)) ti
+      (fun i => transformed_pos s (pos i))
+    have mi : Function.Injective (fun t : ℚ => (t-s)⁻¹) :=
+      fun _ _ h => sub_left_inj.mp (inv_injective h)
+    apply ((f.preimage mi.injOn).insert s).subset
     rintro t ⟨small,points⟩
-    exact ⟨small,points 0,points 1,points 2⟩
-  · exact SolymosiDeZeeuw.PrimeSupport.finite_sparse_family A (fun i => (pos i).ne') inj n
-      (by rw [Fintype.card_fin,if_neg h]; exact Nat.lt_succ_self _) B
+    by_cases eq : t = s
+    · exact Or.inl eq
+    exact Or.inr ⟨small,fun i => transport_square (pos i) (base s hs i) (points i) eq⟩
+  apply ((finite_count n B A inj pos).union fin).subset
+  rintro t ⟨small | ⟨s,hs,small⟩,points⟩
+  · exact Or.inl ⟨small,points⟩
+  · exact Or.inr (Set.mem_iUnion.mpr ⟨s,Set.mem_iUnion.mpr ⟨hs,small,points⟩⟩)
