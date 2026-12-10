@@ -343,45 +343,11 @@ theorem integer_of_reg {x : ℚ} (h : ∀ p : ℕ, p.Prime → Regular p x) : (x
     exact h p hp hd
   simpa [d] using x.num_div_den
 
-theorem finite_uniform {S : Set I} {d : ℕ} {c : ℚ} (hd : 0 < d)
-    (bound : ∀ i ∈ S, |f i| ≤ c)
-    (intg : ∀ i ∈ S, ∀ p : ℕ, p.Prime → Regular p ((d:ℚ)*f i))
-    (fib : ∀ r : ℚ, {i | f i = r}.Finite) : S.Finite := by
-  let N := ⌈(d:ℚ)*c⌉
-  have dn : (0:ℚ) < d := by exact_mod_cast hd
-  apply ((Set.finite_Icc (-N) N).biUnion (fun z _ => fib ((z:ℚ)/d))).subset
-  intro i hi
-  let v := (d:ℚ)*f i
-  have eq : (v.num:ℚ) = v := integer_of_reg (intg i hi)
-  have le : |(v.num:ℚ)| ≤ (N:ℚ) := by
-    rw [eq]
-    change |(d:ℚ)*f i| ≤ _
-    rw [abs_mul,abs_of_pos dn]
-    exact (mul_le_mul_of_nonneg_left (bound i hi) dn.le).trans (Int.le_ceil _)
-  have mem : v.num ∈ Set.Icc (-N) N := by
-    have ge := abs_le.mp le
-    exact ⟨by exact_mod_cast ge.1,by exact_mod_cast ge.2⟩
-  refine Set.mem_iUnion.mpr ⟨v.num,Set.mem_iUnion.mpr ⟨mem,?_⟩⟩
-  exact (eq_div_iff dn.ne').mpr ((mul_comm _ _).trans eq.symm)
-
-theorem finite_covered {J : Type} [Fintype J] (R : J → I → Prop) (P : J → I → ℕ → Prop)
-    (ctrl : ∀ j, Controlled (R j) (P j) f) (fib : ∀ r : ℚ, {i | f i = r}.Finite) :
-    {i | (∃ j, R j i) ∧ ∀ p : ℕ, p.Prime → ∃ j, P j i p}.Finite := by
-  classical
-  unfold Controlled at ctrl
-  choose d c hd hc h k using ctrl
-  apply finite_uniform (f:=f) (d:=∏ j, d j) (c:=∑ j, c j)
-    (Finset.prod_pos (fun j _ => hd j)) _ _ fib
-  · rintro i ⟨⟨j,hj⟩,_⟩
-    exact (h j i hj).trans (Finset.single_le_sum (f:=c) (fun l _ => hc l) (Finset.mem_univ j))
-  · rintro i ⟨_,hi⟩ p hp
-    obtain ⟨j,hj⟩ := hi p hp
-    exact reg_scale hp (Finset.dvd_prod_of_mem _ (Finset.mem_univ j)) (k j i p hp hj)
 
 end
 end SolymosiDeZeeuw.Family
 
-/- Polynomials of filtered degree six in three quadratic roots. -/
+/- Polynomial blocks filtered by the degree at infinity. -/
 namespace SolymosiDeZeeuw.Family
 
 open Set Polynomial Module
@@ -670,82 +636,6 @@ theorem family_tower [Infinite I] (inj : Function.Injective T) (distinct : Funct
     · rw [Finset.card_insert_of_notMem hi,pow_succ,← mul_assoc,← add_assoc]
       exact double_block hy ns (fun B hb => roots B hb i) trial
 
-variable {E : Type} [AddCommGroup E] [Module ℚ E]
-
-private theorem small_kernel [FiniteDimensional ℚ E] {J : Type} [Fintype J]
-    {G : J → Type} [∀ i, AddCommGroup (G i)] [∀ i, Module ℚ (G i)]
-    [∀ i, FiniteDimensional ℚ (G i)] {n : ℕ}
-    (cut : ∀ i, finrank ℚ (G i) ≤ n) (dim : Fintype.card J * n + 1 < finrank ℚ E)
-    (M : E →ₗ[ℚ] (∀ i, G i) × ℚ) : ∃ u, M u = 0 ∧ u ≠ 0 := by
-  have sum : finrank ℚ (∀ i, G i) ≤ Fintype.card J * n := by
-    rw [finrank_pi_fintype]
-    exact (Finset.sum_le_sum (s:=Finset.univ) (fun i _ => cut i)).trans (by simp)
-  have small : finrank ℚ ((∀ i, G i) × ℚ) < finrank ℚ E := by
-    rw [finrank_prod,finrank_self]
-    omega
-  obtain ⟨u,hu,nz⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
-    (LinearMap.ker_ne_bot_of_finrank_lt (f:=M) small)
-  exact ⟨u,hu,nz⟩
-
-theorem auxiliary [Nonempty I] {Signs : Type} [Fintype Signs] {n d : ℕ}
-    (trial : HasBlock A T good n d) (dim : ∀ j : ℕ, j < Fintype.card Signs → j*n+1 < d)
-    (rig : Rigid A) (missing : Signs)
-    (U : Signs → Subalgebra ℚ (V I)) (ok : ∀ s, good (U s)) (peel : ∀ s, Peel (U s) T) :
-    ∃ f : V I, (∀ s, s ≠ missing → f ∈ U s) ∧ ∀ c : ℚ, {i | f i = c}.Finite := by
-  classical
-  obtain ⟨P,hd⟩ := trial
-  let J : Type := {s : Signs // s ≠ missing}
-  let R := fun s : J => (U s.val).toSubmodule.mkQ.comp P.L
-  let D := ∀ s : J, LinearMap.range (R s)
-  let i₀ := Classical.arbitrary I
-  let M : _ →ₗ[ℚ] D × ℚ := (LinearMap.pi (fun s : J => (R s).rangeRestrict)).prod
-    ((LinearMap.proj i₀).comp P.L)
-  have card : Fintype.card J < Fintype.card Signs := by
-    have h := Fintype.card_subtype_lt (p:=fun s => s ≠ missing) (x:=missing) (by simp)
-    exact h
-  obtain ⟨u,eq,nz⟩ := small_kernel (G:=fun s : J => LinearMap.range (R s))
-    (fun s => bound_rank P (ok s.val) (peel s.val)) (hd.symm ▸ dim _ card) M
-  have zero : P.L u i₀ = 0 := congrArg Prod.snd eq
-  refine ⟨P.L u,?_,?_⟩
-  · intro s hs
-    have h : R ⟨s,hs⟩ u = 0 :=
-      congrArg Subtype.val (congrFun (congrArg Prod.fst eq) (⟨s,hs⟩ : J))
-    exact (Submodule.Quotient.mk_eq_zero _).mp h
-  · intro c
-    have ne : P.L u - algebraMap ℚ (V I) c ≠ 0 := by
-      intro h
-      have hc : P.L u = algebraMap ℚ (V I) c := sub_eq_zero.mp h
-      have cc : c = 0 := (congrFun hc i₀).symm.trans zero
-      exact nz (P.inj (by rw [hc,cc,map_zero,map_zero]))
-    apply (rig _ (A.sub_mem (P.mem u) (A.algebraMap_mem c)) ne).subset
-    intro i hi
-    exact sub_eq_zero.mpr (show P.L u i = c from hi)
-
-
-/-- An oversized degree is enough: no optimal basis count is needed. -/
-theorem family_auxiliary [Infinite I] [Fintype ι]
-    (inj : Function.Injective T) (distinct : Function.Injective Z)
-    (pos : ∀ i, 0 < (Z i).2) (eq : ∀ i, (Y i)^2 = ev T (radiusPoly (Z i)))
-    (U : (ι → Bool) → Subalgebra ℚ (V I)) (peel : ∀ s, Peel (U s) T)
-    (roots : ∀ s i, SimpleRoot (U s) T (Y i)) (missing : ι → Bool) :
-    ∃ f : V I, (∀ s, s ≠ missing → f ∈ U s) ∧ ∀ d : ℚ, {i | f i = d}.Finite := by
-  classical
-  let m := Fintype.card ι
-  let N := 2^m
-  let k := N*m+1
-  let ok := fun B => ∀ i, SimpleRoot B T (Y i)
-  obtain ⟨A,rig,_,_,block⟩ := family_tower inj distinct pos eq (good:=ok)
-    (fun _ h => h) k Finset.univ
-  rw [Finset.card_univ] at block
-  refine auxiliary block ?_ rig missing U roots peel
-  intro j hj
-  rw [Fintype.card_fun,Fintype.card_bool] at hj
-  change j < N at hj
-  change j*(k+m)+1 < (k+1)*N
-  have h := Nat.mul_le_mul_right (k+m) (Nat.succ_le_of_lt hj)
-  have hn : 0 < N := by unfold N; positivity
-  have hk : k = N*m+1 := rfl
-  nlinarith only [h,hn,hk]
 
 end
 end SolymosiDeZeeuw.Family
@@ -833,15 +723,427 @@ theorem omit_pattern {t H : ℚ} (small : admissible (Fintype.card ι) H t)
   · obtain ⟨s,_⟩ := avoid
     exact ⟨s,other p hp d s.val⟩
 
-/-- The dimension argument and all local constraints, before clearing coefficients. -/
-theorem finite_system [Infinite I] {T : V I} {Z : ι → ℤ × ℤ} {Y : ι → V I}
+def integralSquare (a : ℤ × ℤ) (t : ℚ) := ∃ y : ℚ, y^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)
+
+
+end
+end SolymosiDeZeeuw.Family
+
+namespace SolymosiDeZeeuw.Family
+open Set
+
+def squareAt (a : ℚ × ℚ) (t : ℚ) := ∃ y : ℚ, y^2 = (t-a.1)^2+a.2
+end SolymosiDeZeeuw.Family
+
+/- Shift the pole constraints by an arbitrary power of the coordinate. -/
+namespace SolymosiDeZeeuw.Family
+
+open Module Set
+noncomputable section
+
+variable {I ι E : Type} {T : V I} {Z : ι → ℤ × ℤ} {Y : ι → V I}
+  {A B : Subalgebra ℚ (V I)} {good : Subalgebra ℚ (V I) → Prop}
+  {n d : ℕ} [AddCommGroup E] [Module ℚ E]
+
+theorem weight_shift (m : ℕ) {f : V I} (hf : Weight B T n f) :
+    Weight B T (n+m) (T^m*f) := by
+  induction m with
+  | zero => simpa using hf
+  | succ m ih =>
+    rw [← add_assoc, pow_succ',mul_assoc]
+    exact ⟨0,B.zero_mem,_,ih,by rw [zero_add]⟩
+
+theorem shift_rank (m : ℕ) (P : Block E A T good n)
+    (hB : good B) (peel : Peel B T) :
+    finrank ℚ (LinearMap.range (B.toSubmodule.mkQ.comp
+      ((LinearMap.mulLeft ℚ (T^m)).comp P.L))) ≤ n+m := by
+  let M : Co (n+m) →ₗ[ℚ] V I := (LinearMap.mulLeft ℚ T).comp (polyL T (n+m))
+  let R := B.toSubmodule.mkQ.comp M
+  have sub : LinearMap.range (B.toSubmodule.mkQ.comp
+      ((LinearMap.mulLeft ℚ (T^m)).comp P.L)) ≤ LinearMap.range R := by
+    rintro _ ⟨u,rfl⟩
+    obtain ⟨v,hv⟩ := normalized peel (weight_shift m (P.wt B hB u))
+    refine ⟨v,Eq.symm (sub_eq_zero.mp ?_)⟩
+    change B.toSubmodule.mkQ (T^m * P.L u) - B.toSubmodule.mkQ (T*polyL T (n+m) v) = 0
+    rw [← map_sub]
+    exact (Submodule.Quotient.mk_eq_zero _).mpr hv
+  exact (Submodule.finrank_mono sub).trans (R.finrank_range_le.trans (by simp [Co]))
+
+private theorem common_kernel [FiniteDimensional ℚ E] {J : Type} [Fintype J]
+    {G : J → Type} [∀ i, AddCommGroup (G i)] [∀ i, Module ℚ (G i)]
+    [∀ i, FiniteDimensional ℚ (G i)] (cut : ∀ i, finrank ℚ (G i) ≤ n)
+    (dim : Fintype.card J * n < finrank ℚ E) (M : E →ₗ[ℚ] (∀ i, G i)) :
+    ∃ u, M u = 0 ∧ u ≠ 0 := by
+  have small : finrank ℚ (∀ i, G i) < finrank ℚ E := by
+    rw [finrank_pi_fintype]
+    apply lt_of_le_of_lt _ dim
+    exact (Finset.sum_le_sum (s:=Finset.univ) (fun i _ => cut i)).trans (by simp)
+  obtain ⟨u,hu,nz⟩ := Submodule.exists_mem_ne_zero_of_ne_bot
+    (LinearMap.ker_ne_bot_of_finrank_lt (f:=M) small)
+  exact ⟨u,hu,nz⟩
+
+theorem shifted_auxiliary {S : Type} [Fintype S] (m : ℕ)
+    (trial : HasBlock A T good n d) (dim : ∀ j : ℕ, j < Fintype.card S → j*(n+m) < d)
+    (rig : Rigid A) (missing : S) (U : S → Subalgebra ℚ (V I))
+    (ok : ∀ s, good (U s)) (peel : ∀ s, Peel (U s) T) :
+    ∃ f : V I, (∀ s, Weight (U s) T n f) ∧
+      (∀ s, s ≠ missing → T^m*f ∈ U s) ∧ {i | f i = 0}.Finite := by
+  classical
+  obtain ⟨P,hd⟩ := trial
+  let J := {s : S // s ≠ missing}
+  let R := fun s : J => (U s.val).toSubmodule.mkQ.comp
+    ((LinearMap.mulLeft ℚ (T^m)).comp P.L)
+  let M := LinearMap.pi (fun s : J => (R s).rangeRestrict)
+  have card : Fintype.card J < Fintype.card S :=
+    Fintype.card_subtype_lt (p:=fun s => s ≠ missing) (x:=missing) (by simp)
+  obtain ⟨u,h,nz⟩ := common_kernel (G:=fun s : J => LinearMap.range (R s))
+    (fun s => shift_rank m P (ok s.val) (peel s.val)) (hd.symm ▸ dim _ card) M
+  refine ⟨P.L u,fun s => P.wt _ (ok s) u,?_,rig _ (P.mem u) ?_⟩
+  · intro s hs
+    have h' : R ⟨s,hs⟩ u = 0 := congrArg Subtype.val (congrFun h (⟨s,hs⟩ : J))
+    exact (Submodule.Quotient.mk_eq_zero _).mp h'
+  · exact fun z => nz (P.inj (z.trans (map_zero _).symm))
+
+def poleDegree (r m : ℕ) := (2^r-1)*(r+m)+r
+
+theorem poleDegree_add (r m : ℕ) : poleDegree r m + m = 2^r*(r+m) := by
+  unfold poleDegree
+  have pos : 1 ≤ (2:ℕ)^r := Nat.one_le_pow _ _ (by decide)
+  rw [add_assoc,← Nat.succ_mul,Nat.succ_eq_add_one,Nat.sub_add_cancel pos]
+
+theorem power_auxiliary [Infinite I] [Fintype ι]
     (inj : Function.Injective T) (distinct : Function.Injective Z)
-    (pos : ∀ j, 0 < (Z j).2) (eq : ∀ j, (Y j)^2 = ev T (radiusPoly (Z j))) (H : ℚ) :
-    {i | admissible (Fintype.card ι) H (T i)}.Finite := by
+    (pos : ∀ i, 0 < (Z i).2) (eq : ∀ i, (Y i)^2 = ev T (radiusPoly (Z i)))
+    (U : (ι → Bool) → Subalgebra ℚ (V I)) (peel : ∀ s, Peel (U s) T)
+    (roots : ∀ s i, SimpleRoot (U s) T (Y i)) (m : ℕ) (missing : ι → Bool) :
+    ∃ f : V I, (∀ s, Weight (U s) T (poleDegree (Fintype.card ι) m) f) ∧
+      (∀ s, s ≠ missing → T^m*f ∈ U s) ∧ {i | f i = 0}.Finite := by
+  classical
+  let r := Fintype.card ι
+  let N := 2^r
+  let k := (N-1)*(r+m)
+  let ok := fun B => ∀ i, SimpleRoot B T (Y i)
+  obtain ⟨A,rig,_,_,block⟩ := family_tower inj distinct pos eq (good:=ok)
+    (fun _ h => h) k Finset.univ
+  rw [Finset.card_univ] at block
+  refine shifted_auxiliary m block ?_ rig missing U roots peel
+  intro j hj
+  rw [Fintype.card_fun,Fintype.card_bool] at hj
+  change j < N at hj
+  change j*(poleDegree r m+m) < (k+1)*N
+  rw [poleDegree_add,← mul_assoc,mul_comm j, mul_assoc, mul_comm (k+1)]
+  apply Nat.mul_lt_mul_of_pos_left _ (by positivity)
+  exact Nat.lt_succ_of_le (Nat.mul_le_mul_right _ (show j ≤ 2^r-1 by change j < 2^r at hj; omega))
+
+end
+end SolymosiDeZeeuw.Family
+
+/- Clearing the denominator of a function of controlled weight. -/
+namespace SolymosiDeZeeuw.Family
+
+open Set
+noncomputable section
+
+def size (t : ℚ) : ℚ := max 1 |t|
+theorem size_one (t : ℚ) : 1 ≤ size t := le_max_left _ _
+theorem size_pos (t : ℚ) : 0 < size t := zero_lt_one.trans_le (size_one _)
+theorem size_abs (t : ℚ) : |t| ≤ size t := le_max_right _ _
+
+theorem Regular.power {p : ℕ} {x : ℚ} (h : Regular p x) (hp : p.Prime) (n : ℕ) :
+    Regular p (x^n) := by
+  induction n with
+  | zero => simpa using reg_nat hp 1
+  | succ n ih => rw [pow_succ]; exact ih.mul h hp
+
+variable {I J : Type} {T f : V I} {R : I → Prop} {P : I → ℕ → Prop}
+
+def Estimate (T : V I) (R : I → Prop) (P : I → ℕ → Prop) (n : ℕ) (f : V I) : Prop :=
+  ∃ (d : ℕ) (C : ℚ), 0 < d ∧ 0 ≤ C ∧ (∀ i, R i → |f i| ≤ C*(size (T i))^n) ∧
+    ∀ i p, p.Prime → P i p → ∀ q : ℕ, Regular p ((q:ℚ)*T i) →
+      Regular p ((d:ℚ)*((q:ℚ)^n*f i))
+
+theorem weight_estimate {B : Subalgebra ℚ (V I)} {n : ℕ}
+    (base : ∀ g ∈ B, Controlled R P g) (hf : Weight B T n f) :
+    Estimate T R P n f := by
+  induction n generalizing f with
+  | zero =>
+    obtain ⟨d,C,hd,hC,h,k⟩ := base f hf
+    exact ⟨d,C,hd,hC,by simpa using h,fun i p hp hi _ _ => by simpa using k i p hp hi⟩
+  | succ n ih =>
+    obtain ⟨a,ha,g,hg,rfl⟩ := hf
+    obtain ⟨d,C,hd,hC,h,k⟩ := base a ha
+    obtain ⟨e,D,he,hD,hg,kg⟩ := ih hg
+    refine ⟨d*e,C+D,mul_pos hd he,add_nonneg hC hD,?_,?_⟩
+    · intro i hi
+      rw [Pi.add_apply,Pi.mul_apply,add_mul]
+      apply (abs_add_le _ _).trans
+      apply add_le_add
+      · exact (h i hi).trans (le_mul_of_one_le_right hC (one_le_pow₀ (size_one _)))
+      · rw [abs_mul,pow_succ']
+        calc
+          _ ≤ size (T i) * (D * size (T i)^n) := mul_le_mul (size_abs _) (hg i hi)
+            (abs_nonneg _) (size_pos _).le
+          _ = _ := by ring
+    · intro i p hp hi q hq
+      have ha' := (reg_nat hp (q^(n+1))).mul (k i p hp hi) hp
+      rw [Nat.cast_pow,mul_left_comm] at ha'
+      have hg' := hq.mul (kg i p hp hi q hq) hp
+      rw [mul_left_comm] at hg'
+      have old := (reg_scale hp (dvd_mul_right d e) ha').add
+        (reg_scale hp (dvd_mul_left e d) hg') hp
+      rw [Pi.add_apply,Pi.mul_apply]
+      convert old using 1
+      ring
+
+theorem combine_estimates [Fintype J] {R : J → I → Prop} {P : J → I → ℕ → Prop} {n : ℕ}
+    (ctrl : ∀ j, Estimate T (R j) (P j) n f) :
+    Estimate T (fun i => ∃ j, R j i) (fun i p => ∃ j, P j i p) n f := by
+  classical
+  unfold Estimate at ctrl
+  choose d c hd hc h k using ctrl
+  refine ⟨∏ j, d j,∑ j, c j,Finset.prod_pos (fun j _ => hd j),
+    Finset.sum_nonneg (fun j _ => hc j),?_,?_⟩
+  · rintro i ⟨j,hj⟩
+    exact (h j i hj).trans (mul_le_mul_of_nonneg_right
+      (Finset.single_le_sum (f:=c) (fun l _ => hc l) (Finset.mem_univ j))
+      (pow_nonneg (size_pos _).le _))
+  · rintro i p hp ⟨j,hj⟩ q hq
+    exact reg_scale hp (Finset.dvd_prod_of_mem _ (Finset.mem_univ j)) (k j i p hp hj q hq)
+
+theorem combine_controlled [Fintype J] {R : J → I → Prop} {P : J → I → ℕ → Prop}
+    (ctrl : ∀ j, Controlled (R j) (P j) f) :
+    Controlled (fun i => ∃ j, R j i) (fun i p => ∃ j, P j i p) f := by
+  classical
+  unfold Controlled at ctrl
+  choose d c hd hc h k using ctrl
+  refine ⟨∏ j, d j,∑ j, c j,Finset.prod_pos (fun j _ => hd j),
+    Finset.sum_nonneg (fun j _ => hc j),?_,?_⟩
+  · rintro i ⟨j,hj⟩
+    exact (h j i hj).trans (Finset.single_le_sum (f:=c) (fun l _ => hc l) (Finset.mem_univ j))
+  · rintro i p hp ⟨j,hj⟩
+    exact reg_scale hp (Finset.dvd_prod_of_mem _ (Finset.mem_univ j)) (k j i p hp hj)
+
+
+end
+end SolymosiDeZeeuw.Family
+
+/- A product-formula lower bound, with arbitrary rescaling and no exceptional primes. -/
+namespace SolymosiDeZeeuw.Family
+
+open Set
+noncomputable section
+
+def height (t : ℚ) : ℚ := (t.den:ℚ)*size t
+
+theorem den_one (t : ℚ) : (1:ℚ) ≤ t.den := by exact_mod_cast t.den_pos
+theorem den_pos' (t : ℚ) : (0:ℚ) < t.den := zero_lt_one.trans_le (den_one t)
+theorem den_le_height (t : ℚ) : (t.den:ℚ) ≤ height t :=
+  le_mul_of_one_le_right (den_pos' _).le (size_one _)
+theorem size_le_height (t : ℚ) : size t ≤ height t :=
+  le_mul_of_one_le_left (size_pos _).le (den_one _)
+theorem height_one (t : ℚ) : 1 ≤ height t := (den_one _).trans (den_le_height _)
+theorem height_pos (t : ℚ) : 0 < height t := zero_lt_one.trans_le (height_one _)
+
+theorem reg_inverse_int {p : ℕ} (hp : p.Prime) {z : ℤ} (hz : ¬ p ∣ z.natAbs) :
+    Regular p ((z:ℚ)⁻¹) := by
+  unfold Regular
+  rw [Rat.den_inv,Rat.num_intCast]
+  split
+  · exact hp.not_dvd_one
+  · exact hz
+
+theorem reg_ratio {p : ℕ} (hp : p.Prime) {t : ℚ} {q : ℕ}
+    (h : Regular p ((q:ℚ)*t)) : Regular p ((q:ℚ)/t.den) := by
+  by_cases hd : p ∣ t.den
+  · have hn : ¬ p ∣ t.num.natAbs := by
+      intro hh
+      exact hp.not_dvd_one (t.reduced.gcd_eq_one ▸ Nat.dvd_gcd hh hd : p ∣ 1)
+    have nz : t.num ≠ 0 := fun hz => hn (by rw [hz]; simp)
+    have heq : (q:ℚ)/t.den = ((q:ℚ)*t)*(t.num:ℚ)⁻¹ := by
+      conv_rhs => lhs; rhs; rw [← t.num_div_den]
+      field_simp
+    rw [heq]
+    exact h.mul (reg_inverse_int hp hn) hp
+  · have inv : Regular p ((t.den:ℚ)⁻¹) := by
+      simpa using reg_inverse_int (z:=(t.den:ℤ)) hp (by simpa using hd)
+    rw [div_eq_mul_inv]
+    exact (reg_nat hp _).mul inv hp
+
+theorem reg_shift {p q n m : ℕ} {t f : ℚ} (hp : p.Prime)
+    (good : Regular p ((q:ℚ)*t) → Regular p ((q:ℚ)^n*f))
+    (bad : ¬ Regular p ((q:ℚ)*t) → Regular p (t^m*f)) :
+    Regular p ((q:ℚ)^(n+m)*f/(t.den:ℚ)^m) := by
+  by_cases h : Regular p ((q:ℚ)*t)
+  · have prod := ((reg_ratio hp h).power hp m).mul (good h) hp
+    rw [div_pow] at prod
+    convert prod using 1
+    rw [pow_add]
+    ring
+  · have hd : p ∣ t.den := by
+      by_contra hn
+      exact h ((reg_nat hp q).mul (show Regular p t from hn) hp)
+    have hn : ¬ p ∣ t.num.natAbs := by
+      intro hh
+      exact hp.not_dvd_one (t.reduced.gcd_eq_one ▸ Nat.dvd_gcd hh hd : p ∣ 1)
+    have nz : t ≠ 0 := Rat.num_ne_zero.mp (fun hz => hn (by rw [hz]; simp))
+    have prod := (((reg_nat hp q).power hp (n+m)).mul
+      ((reg_inverse_int hp hn).power hp m) hp).mul (bad h) hp
+    convert prod using 1
+    have cancel : (t.num:ℚ)⁻¹*t = (t.den:ℚ)⁻¹ := by
+      rw [← t.den_mul_eq_num]
+      field_simp
+    rw [mul_assoc,← mul_assoc ((t.num:ℚ)⁻¹ ^ m),← mul_pow,cancel,inv_pow]
+    ring
+
+theorem shift_lower {a b q n m : ℕ} {t f : ℚ} (ha : 0 < a) (hb : 0 < b)
+    (hq : 0 < q) (hf : f ≠ 0)
+    (good : ∀ p : ℕ, p.Prime → Regular p ((q:ℚ)*t) → Regular p ((a:ℚ)*((q:ℚ)^n*f)))
+    (bad : ∀ p : ℕ, p.Prime → ¬ Regular p ((q:ℚ)*t) → Regular p ((b:ℚ)*(t^m*f))) :
+    (t.den:ℚ)^m ≤ ((a*b:ℕ):ℚ)*(q:ℚ)^(n+m)*|f| := by
+  let v := (q:ℚ)^(n+m)*(((a*b:ℕ):ℚ)*f)/(t.den:ℚ)^m
+  have reg (p : ℕ) (hp : p.Prime) : Regular p v := by
+    apply reg_shift hp
+    · intro h
+      rw [mul_left_comm]
+      exact reg_scale hp (dvd_mul_right a b) (good p hp h)
+    · intro h
+      rw [mul_left_comm]
+      exact reg_scale hp (dvd_mul_left b a) (bad p hp h)
+  have eq := integer_of_reg reg
+  have nz : v ≠ 0 := by
+    have := den_pos' t
+    unfold v
+    positivity
+  have hv : 1 ≤ |v| := by
+    rw [← eq]
+    exact_mod_cast Int.one_le_abs (Rat.num_ne_zero.mpr nz)
+  have dt := den_pos' t
+  unfold v at hv
+  rw [abs_div,abs_mul,abs_mul,abs_of_nonneg (show (0:ℚ) ≤ (q:ℚ)^(n+m) by positivity),
+    abs_of_nonneg (show (0:ℚ) ≤ ((a*b:ℕ):ℚ) by positivity),
+    abs_of_nonneg (show (0:ℚ) ≤ (t.den:ℚ)^m by positivity),
+    le_div_iff₀ (by positivity),one_mul,mul_left_comm,← mul_assoc] at hv
+  exact hv
+
+end
+end SolymosiDeZeeuw.Family
+
+/- Uniform inequalities from finitely many sign choices. -/
+namespace SolymosiDeZeeuw.Family
+
+open Set
+noncomputable section
+
+variable {ι I : Type} [Fintype ι] [Nonempty ι]
+
+def PowerBound (r m : ℕ) (C t : ℚ) : Prop :=
+  ∀ q : ℕ, 0 < q →
+    ((((q:ℚ)*t).den.primeFactors.card+1 < 2^r) →
+        height t ^ m ≤ C * (q:ℚ)^(poleDegree r m + m)) ∧
+    ((((q:ℚ)*t).den.primeFactors.card < 2^r) →
+        (t.den:ℚ)^m ≤ C * (q:ℚ)^(poleDegree r m + m) * size t ^ poleDegree r m)
+
+theorem weak_of_strong {t C : ℚ} {m n q : ℕ} (hc : 0 ≤ C)
+    (h : height t ^ m ≤ C * (q:ℚ)^(n+m)) :
+    (t.den:ℚ)^m ≤ C * (q:ℚ)^(n+m) * size t ^ n :=
+  ((pow_le_pow_left₀ (den_pos' t).le (den_le_height t) m).trans h).trans
+    (le_mul_of_one_le_right (by positivity) (one_le_pow₀ (size_one t)))
+
+theorem trivial_height {t C : ℚ} {m q : ℕ} (n : ℕ)
+    (h : height t ^ m ≤ C) (hq : 0 < q) :
+    height t ^ m ≤ C * (q:ℚ)^(n+m) := by
+  have hC := (pow_nonneg (height_pos t).le m).trans h
+  exact h.trans (le_mul_of_one_le_right hC (one_le_pow₀ (show (1:ℚ) ≤ q by exact_mod_cast hq)))
+
+def LocalBound (T : V I) (R : I → Prop) (P : I → ℕ → Prop) (n m : ℕ) (C : ℚ) :=
+  ∀ i, ∀ q : ℕ, 0 < q → (∀ p : ℕ, p.Prime → ¬ Regular p ((q:ℚ)*T i) → P i p) →
+    (R i → height (T i)^m ≤ C * (q:ℚ)^(n+m)) ∧
+    ((T i).den:ℚ)^m ≤ C * (q:ℚ)^(n+m) * size (T i)^n
+
+theorem local_bound {T f : V I} {R : I → Prop} {P : I → ℕ → Prop} {n m : ℕ}
+    (e : Estimate T (fun _ => True) (fun _ _ => True) n f)
+    (u : Controlled R P (T^m*f)) (zeros : {i | f i = 0}.Finite) :
+    ∃ C : ℚ, 1 ≤ C ∧ LocalBound T R P n m C := by
+  obtain ⟨a,c,ha,hc,h,k⟩ := e
+  obtain ⟨b,d,hb,hd,l,w⟩ := u
+  obtain ⟨M,hM⟩ := (zeros.image (fun i => height (T i)^m)).bddAbove
+  let B := ((a*b:ℕ):ℚ)
+  let C := max (max 1 M) (B*(c+d))
+  have one : 1 ≤ C := (le_max_left _ _).trans (le_max_left _ _)
+  have le : B*(c+d) ≤ C := le_max_right _ _
+  have bp : 0 ≤ B := by unfold B; positivity
+  refine ⟨C,one,?_⟩
+  intro i q hq hp
+  by_cases hz : f i = 0
+  · have h' := trivial_height (t:=T i) (m:=m) n
+      (((hM (Set.mem_image_of_mem _ (show i ∈ {i | f i = 0} from hz))).trans
+        (le_max_right 1 M)).trans (le_max_left _ (B*(c+d)))) hq
+    exact ⟨fun _ => h',weak_of_strong (zero_le_one.trans one) h'⟩
+  have main : ((T i).den:ℚ)^m ≤ B*(q:ℚ)^(n+m)*|f i| := by
+    apply shift_lower ha hb hq hz (fun p h' => k i p h' trivial q)
+    intro p h' hg
+    simpa only [Pi.mul_apply,Pi.pow_apply] using w i p h' (hp p h' hg)
+  constructor
+  · intro hi
+    have small : |f i| * size (T i)^m ≤ c+d := by
+      rcases le_total 1 |T i| with h'|h'
+      · have sub := l i hi
+        rw [Pi.mul_apply,Pi.pow_apply,abs_mul,abs_pow] at sub
+        rw [size,max_eq_right h',mul_comm]
+        exact sub.trans (le_add_of_nonneg_left hc)
+      · have sub := h i trivial
+        rw [size,max_eq_left h',one_pow,mul_one] at sub
+        rw [size,max_eq_left h',one_pow,mul_one]
+        exact sub.trans (le_add_of_nonneg_right hd)
+    rw [height,mul_pow]
+    calc
+      _ ≤ (B*(q:ℚ)^(n+m)*|f i|)*size (T i)^m :=
+        mul_le_mul_of_nonneg_right main (pow_nonneg (size_pos _).le _)
+      _ = B*(|f i| * size (T i)^m)*(q:ℚ)^(n+m) := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right ((mul_le_mul_of_nonneg_left small bp).trans le)
+        (by positivity)
+  · calc
+      _ ≤ _ := main
+      _ ≤ B*(q:ℚ)^(n+m)*(c*size (T i)^n) :=
+        mul_le_mul_of_nonneg_left (h i trivial) (by positivity)
+      _ = B*c*(q:ℚ)^(n+m)*size (T i)^n := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+        ((mul_le_mul_of_nonneg_left (le_add_of_nonneg_right hd) bp).trans le)
+        (by positivity)) (pow_nonneg (size_pos _).le _)
+
+theorem omit_for_power {t : ℚ} {q : ℕ} {X : Prop}
+    (small : ((q:ℚ)*t).den.primeFactors.card < 2^Fintype.card ι)
+    (strict : X → ((q:ℚ)*t).den.primeFactors.card + 1 < 2^Fintype.card ι)
+    (R : (ι → Bool) → Prop) (P : (ι → Bool) → ℕ → Prop) (real : ∃ s, R s)
+    (prime : ∀ p : ℕ, p.Prime → ∃ s, P s p) :
+    ∃ a : ι → Bool, (X → ∃ s : {s : ι → Bool // s ≠ a}, R s.val) ∧
+      ∀ p : ℕ, p.Prime → ¬ Regular p ((q:ℚ)*t) → ∃ s : {s : ι → Bool // s ≠ a}, P s.val p := by
+  classical
+  let H : ℚ := if X then -1 else |(q:ℚ)*t|
+  have h : admissible (Fintype.card ι) H ((q:ℚ)*t) := by
+    by_cases hx : X
+    · exact Or.inl (strict hx)
+    · exact Or.inr ⟨small,by simp [H,hx]⟩
+  obtain ⟨a,hr,hp⟩ := omit_pattern h (fun s => X → R s)
+    (fun s p => Regular p ((q:ℚ)*t) ∨ P s p)
+    (real.imp (fun _ hs _ => hs))
+    (by
+      intro hb s hx
+      rw [show H = -1 from if_pos hx] at hb
+      linarith [abs_nonneg ((q:ℚ)*t)])
+    (fun p hp => (prime p hp).imp (fun _ hs => Or.inr hs))
+    (fun _ _ hp _ => Or.inl hp)
+  exact ⟨a,fun hx => hr.imp (fun _ hs => hs hx),fun p h' hn =>
+    (hp p h').imp (fun _ hs => hs.resolve_left hn)⟩
+
+theorem height_system [Infinite I] {T : V I} {Z : ι → ℤ × ℤ} {Y : ι → V I}
+    (inj : Function.Injective T) (distinct : Function.Injective Z)
+    (pos : ∀ j, 0 < (Z j).2) (eq : ∀ j, (Y j)^2 = ev T (radiusPoly (Z j))) (m : ℕ) :
+    ∃ C : ℚ, 1 ≤ C ∧ ∀ i, PowerBound (Fintype.card ι) m C (T i) := by
   classical
   let G := fun (s : ι → Bool) (j : ι) => gapV T (Y j) (Z j) (s j)
   let U := fun s => Algebra.adjoin ℚ (Set.range (G s))
-  let R := fun s (i : I) => ∀ j, |G s j i| ≤ gapBound H (Z j)
+  let R := fun s (i : I) => ∀ j, |G s j i| ≤ gapBound 0 (Z j)
   let P := fun s (i : I) (p : ℕ) => ∀ j, Regular p (G s j i)
   have mem (s : ι → Bool) (j : ι) : G s j ∈ U s := Algebra.subset_adjoin ⟨j,rfl⟩
   have peel (s : ι → Bool) : Peel (U s) T := by
@@ -850,53 +1152,75 @@ theorem finite_system [Infinite I] {T : V I} {Z : ι → ℤ × ℤ} {Y : ι →
     exact gap_mul (mem s j) (eq j)
   have roots (s : ι → Bool) (j : ι) : SimpleRoot (U s) T (Y j) := gap_simple (mem s j)
   let J := fun m : ι → Bool => {s : ι → Bool // s ≠ m}
-  let C := fun m : ι → Bool => {i | (∃ s : J m, R s.val i) ∧
-    ∀ p : ℕ, p.Prime → ∃ s : J m, P s.val i p}
-  have fin (m : ι → Bool) : (C m).Finite := by
-    obtain ⟨f,hu,fib⟩ := family_auxiliary inj distinct pos eq U peel roots m
-    refine finite_covered (J:=J m) (fun s => R s.val) (fun s => P s.val) ?_ fib
-    intro s
-    apply controlled_adjoin _ (hu s.val s.property)
-    rintro _ ⟨j,rfl⟩
-    exact controlled_generator (gapBound_nonneg H (Z j)) (fun _ h => h j) (fun _ _ _ h => h j)
-  apply (Set.finite_iUnion fin).subset
-  intro i hi
-  have rel (j : ι) : (Y j i)^2 = (T i-((Z j).1:ℚ))^2+((Z j).2:ℚ) :=
+  have rel (i : I) (j : ι) : (Y j i)^2 = (T i-((Z j).1:ℚ))^2+((Z j).2:ℚ) :=
     (congrFun (eq j) i).trans (ev_radius _ _ _)
-  apply Set.mem_iUnion.mpr
-  apply omit_pattern (ι:=ι) (t:=T i) (H:=H) hi (fun s => R s i) (fun s => P s i)
-  · exact Classical.axiomOfChoice fun j => gap_exists (H:=H) (rel j)
-  · exact fun ht s j => gap_bounded (rel j) ht (s j)
-  · exact fun p hp => Classical.axiomOfChoice fun j => gap_prime (rel j) hp
-  · exact fun p hp reg s j => gap_any (rel j) hp reg (s j)
+  have real (i : I) : ∃ s, R s i :=
+    Classical.axiomOfChoice fun j => gap_exists (H:=0) (rel i j)
+  have prime (i : I) (p : ℕ) (hp : p.Prime) : ∃ s, P s i p :=
+    Classical.axiomOfChoice fun j => gap_prime (rel i j) hp
+  have ctrl (s : ι → Bool) : ∀ g ∈ U s, Controlled (R s) (P s) g := by
+    intro g hg
+    apply controlled_adjoin _ hg
+    rintro _ ⟨j,rfl⟩
+    exact controlled_generator (gapBound_nonneg 0 (Z j)) (fun _ h => h j) (fun _ _ _ h => h j)
+  let n := poleDegree (Fintype.card ι) m
+  have each (a : ι → Bool) : ∃ C : ℚ, 1 ≤ C ∧ LocalBound T
+      (fun i => ∃ s : J a, R s.val i) (fun i p => ∃ s : J a, P s.val i p) n m C := by
+    obtain ⟨f,hf,hg,hz⟩ := power_auxiliary inj distinct pos eq U peel roots m a
+    have e : Estimate T (fun _ => True) (fun _ _ => True) n f := by
+      obtain ⟨b,c,hb,hc,u,v⟩ := combine_estimates (R:=R) (P:=P)
+        (fun s => weight_estimate (ctrl s) (hf s))
+      exact ⟨b,c,hb,hc,fun i _ => u i (real i),fun i p hp _ => v i p hp (prime i p hp)⟩
+    exact local_bound e (combine_controlled (J:=J a) (R:=fun s => R s.val)
+      (P:=fun s => P s.val) (fun s => ctrl s.val _ (hg s.val s.property))) hz
+  choose c hc good using each
+  obtain ⟨C,hC⟩ := (Set.finite_range c).bddAbove
+  have sub (s) : c s ≤ C := hC (Set.mem_range_self s)
+  refine ⟨C,(hc (fun _ => false)).trans (sub _),?_⟩
+  intro i q hq
+  let X := ((q:ℚ)*T i).den.primeFactors.card + 1 < 2^Fintype.card ι
+  by_cases sm : ((q:ℚ)*T i).den.primeFactors.card < 2^Fintype.card ι
+  · obtain ⟨a,hr,hp⟩ := omit_for_power (X:=X) sm id (fun s => R s i)
+      (fun s => P s i) (real i) (prime i)
+    have h := good a i q hq hp
+    have le := mul_le_mul_of_nonneg_right (sub a)
+      (show 0 ≤ (q:ℚ)^(n+m) by positivity)
+    exact ⟨fun hx => (h.1 (hr hx)).trans le,fun _ =>
+      h.2.trans (mul_le_mul_of_nonneg_right le (pow_nonneg (size_pos _).le _))⟩
+  · exact ⟨fun h => (sm (by omega)).elim,fun h => (sm h).elim⟩
 
-def integralSquare (a : ℤ × ℤ) (t : ℚ) := ∃ y : ℚ, y^2 = (t-(a.1:ℚ))^2+(a.2:ℚ)
-
-theorem finite_integral (Z : ι → ℤ × ℤ) (distinct : Function.Injective Z)
-    (pos : ∀ j, 0 < (Z j).2) (H : ℚ) :
-    {t : ℚ | admissible (Fintype.card ι) H t ∧ ∀ j, integralSquare (Z j) t}.Finite := by
+theorem height_integral (Z : ι → ℤ × ℤ) (distinct : Function.Injective Z)
+    (pos : ∀ i, 0 < (Z i).2) (m : ℕ) :
+    ∃ C : ℚ, 1 ≤ C ∧ ∀ t : ℚ, (∀ j, integralSquare (Z j) t) →
+      PowerBound (Fintype.card ι) m C t := by
   classical
-  let S := {t : ℚ | admissible (Fintype.card ι) H t ∧ ∀ j, integralSquare (Z j) t}
-  change S.Finite
-  by_contra inf
-  have : Infinite S := (show S.Infinite from inf).to_subtype
+  let S := {t : ℚ | ∀ j, integralSquare (Z j) t}
+  by_cases fin : S.Finite
+  · obtain ⟨M,hM⟩ := (fin.image (fun t => height t ^ m)).bddAbove
+    refine ⟨max 1 M,le_max_left _ _,?_⟩
+    intro t ht q hq
+    have h := trivial_height (t:=t) (m:=m) (poleDegree (Fintype.card ι) m)
+      ((hM (Set.mem_image_of_mem _ (show t ∈ S from ht))).trans (le_max_right 1 M)) hq
+    exact ⟨fun _ => h,fun _ => weak_of_strong (zero_le_one.trans (le_max_left _ _)) h⟩
+  have : Infinite S := (show S.Infinite from fin).to_subtype
   let T : V S := Subtype.val
   have pick (j : ι) (i : S) : ∃ y : ℚ, y^2 = (T i-((Z j).1:ℚ))^2+((Z j).2:ℚ) :=
-    i.property.2 j
+    i.property j
   choose Y hy using pick
   have eq (j) : (Y j)^2 = ev T (radiusPoly (Z j)) :=
     funext fun i => (hy j i).trans (ev_radius T (Z j) i).symm
-  have fin := finite_system (T:=T) Subtype.val_injective distinct pos eq H
-  exact Set.infinite_univ (α:=↥S) (fin.subset (fun i _ => i.property.1))
+  obtain ⟨C,hC,h⟩ := height_system (T:=T) Subtype.val_injective distinct pos eq m
+  exact ⟨C,hC,fun t ht => h ⟨t,ht⟩⟩
 
 end
 end SolymosiDeZeeuw.Family
 
-/- Rational coefficients, uniformly bounded integer multipliers and changes of coordinate. -/
+/- Rational changes of scale for the two uniform height inequalities. -/
 namespace SolymosiDeZeeuw.Family
 open Set
+noncomputable section
 
-def squareAt (a : ℚ × ℚ) (t : ℚ) := ∃ y : ℚ, y^2 = (t-a.1)^2+a.2
+namespace Scaling
 private def integralPair (a : ℤ × ℤ) : ℚ × ℚ := (a.1,a.2)
 
 variable {t : ℚ}
@@ -945,9 +1269,65 @@ private theorem integral_family (A : ι → ℚ × ℚ) :
 
 variable [Nonempty ι]
 
-theorem finite_rational (A : ι → ℚ × ℚ) (distinct : Function.Injective A)
-    (pos : ∀ i, 0 < (A i).2) (H : ℚ) :
-    {t : ℚ | admissible (Fintype.card ι) H t ∧ ∀ i, squareAt (A i) t}.Finite := by
+
+theorem dilation_bounds {u : ℕ} (hu : 0 < u) (t : ℚ) :
+    (t.den:ℚ) ≤ (u:ℚ)*((u:ℚ)*t).den ∧
+    size t ≤ size ((u:ℚ)*t) ∧ size ((u:ℚ)*t) ≤ (u:ℚ)*size t := by
+  have u1 : (1:ℚ) ≤ u := by exact_mod_cast hu
+  have un : (u:ℚ) ≠ 0 := by positivity
+  have dv := Rat.mul_den_dvd (u:ℚ)⁻¹ ((u:ℚ)*t)
+  rw [inv_mul_cancel_left₀ un,Rat.den_inv_of_ne_zero un,Rat.num_natCast,Int.natAbs_natCast] at dv
+  have h := Nat.le_of_dvd (Nat.mul_pos hu ((u:ℚ)*t).den_pos) dv
+  refine ⟨by exact_mod_cast h,?_,?_⟩
+  · unfold size
+    rw [abs_mul,abs_of_pos (show 0 < (u:ℚ) by positivity)]
+    exact max_le_max le_rfl (le_mul_of_one_le_left (abs_nonneg _) u1)
+  · apply max_le
+    · exact u1.trans (le_mul_of_one_le_right (by positivity) (size_one t))
+    · rw [abs_mul,abs_of_pos (show 0 < (u:ℚ) by positivity)]
+      exact mul_le_mul_of_nonneg_left (size_abs _) (by positivity)
+
+theorem rescale_power {u r m : ℕ} (hu : 0 < u) {C : ℚ} (hc : 1 ≤ C)
+    (h : PowerBound r m C ((u:ℚ)*t)) :
+    PowerBound r m ((u:ℚ)^(poleDegree r m+m)*C) t := by
+  have u1 : (1:ℚ) ≤ u := by exact_mod_cast hu
+  have cp := zero_lt_one.trans_le hc
+  obtain ⟨hd,hs,hS⟩ := dilation_bounds hu t
+  let n := poleDegree r m
+  intro q hq
+  have dv : ((q:ℚ)*((u:ℚ)*t)).den ∣ ((q:ℚ)*t).den := by
+    rw [mul_left_comm]
+    simpa using Rat.mul_den_dvd (u:ℚ) ((q:ℚ)*t)
+  have le := Finset.card_le_card (Nat.primeFactors_mono dv ((q:ℚ)*t).den_nz)
+  constructor
+  · intro sm
+    have ht : height t ≤ (u:ℚ)*height ((u:ℚ)*t) := by
+      unfold height
+      rw [← mul_assoc]
+      exact mul_le_mul hd hs (size_pos _).le (by positivity)
+    calc
+      _ ≤ ((u:ℚ)*height ((u:ℚ)*t))^m := pow_le_pow_left₀ (height_pos _).le ht _
+      _ = (u:ℚ)^m * height ((u:ℚ)*t)^m := mul_pow _ _ _
+      _ ≤ (u:ℚ)^(n+m) * (C*(q:ℚ)^(n+m)) := mul_le_mul
+        (pow_le_pow_right₀ u1 (Nat.le_add_left _ _))
+        ((h q hq).1 ((Nat.succ_le_succ le).trans_lt sm))
+        (pow_nonneg (height_pos _).le _) (by positivity)
+      _ = _ := by rw [← mul_assoc]
+  · intro sm
+    calc
+      _ ≤ ((u:ℚ)*(((u:ℚ)*t).den:ℚ))^m := pow_le_pow_left₀ (den_pos' _).le hd _
+      _ = (u:ℚ)^m * (((u:ℚ)*t).den:ℚ)^m := mul_pow _ _ _
+      _ ≤ (u:ℚ)^m * (C*(q:ℚ)^(n+m)*size ((u:ℚ)*t)^n) :=
+        mul_le_mul_of_nonneg_left ((h q hq).2 (le.trans_lt sm)) (by positivity)
+      _ ≤ (u:ℚ)^m * (C*(q:ℚ)^(n+m)*((u:ℚ)*size t)^n) := mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (size_pos _).le hS n) (by positivity))
+        (by positivity)
+      _ = _ := by dsimp only [n]; rw [mul_pow,pow_add (u:ℚ)]; ring
+
+theorem rational_aux (A : ι → ℚ × ℚ) (distinct : Function.Injective A)
+    (pos : ∀ i, 0 < (A i).2) (k : ℕ) :
+    ∃ C : ℚ, 1 ≤ C ∧ ∀ t : ℚ, (∀ i, squareAt (A i) t) →
+      PowerBound (Fintype.card ι) k C t := by
   obtain ⟨m,hm,Z,hZ⟩ := integral_family A
   have mn : (m:ℚ) ≠ 0 := by exact_mod_cast hm.ne'
   have zp (i : ι) : 0 < (Z i).2 := by
@@ -958,42 +1338,105 @@ theorem finite_rational (A : ι → ℚ × ℚ) (distinct : Function.Injective A
     apply distinct
     apply dilate_inj hm
     rw [← hZ i,← hZ j,eq]
-  have f := finite_integral Z zi zp (|(m:ℚ)| * H)
-  have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
-  apply (f.preimage mi.injOn).subset
-  rintro t ⟨small,points⟩
-  have dv : ((m:ℚ)*t).den ∣ t.den := by simpa using Rat.mul_den_dvd (m:ℚ) t
-  have le := Finset.card_le_card (Nat.primeFactors_mono dv t.den_nz)
-  refine ⟨?_,?_⟩
-  · rcases small with h | ⟨h,ht⟩
-    · exact Or.inl (lt_of_le_of_lt (Nat.succ_le_succ le) h)
-    · exact Or.inr ⟨le.trans_lt h,by rw [abs_mul]; exact mul_le_mul_of_nonneg_left ht (abs_nonneg _)⟩
-  · intro i
-    change squareAt (integralPair (Z i)) ((m:ℚ)*t)
-    rw [hZ]
-    exact dilate_square _ (points i)
+  obtain ⟨C,hc,h⟩ := height_integral Z zi zp k
+  have m1 : 1 ≤ (m:ℚ) := by exact_mod_cast hm
+  refine ⟨(m:ℚ)^(poleDegree (Fintype.card ι) k+k)*C,one_le_mul_of_one_le_of_one_le
+    (one_le_pow₀ m1) hc,?_⟩
+  intro t points
+  apply rescale_power hm hc
+  apply h
+  intro i
+  change squareAt (integralPair (Z i)) ((m:ℚ)*t)
+  rw [hZ]
+  exact dilate_square _ (points i)
 
-def scaled (r B : ℕ) (H t : ℚ) : Prop :=
-  ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ admissible r H ((m:ℚ)*t)
+end Scaling
 
-theorem finite_scaled (A : ι → ℚ × ℚ) (distinct : Function.Injective A)
-    (pos : ∀ i, 0 < (A i).2) (B : ℕ) (H : ℚ) :
-    {t : ℚ | scaled (Fintype.card ι) B H t ∧ ∀ i, squareAt (A i) t}.Finite := by
-  let T (m : ℕ) := {t : ℚ | admissible (Fintype.card ι) H ((m:ℚ)*t) ∧ ∀ i, squareAt (A i) t}
-  have finite : (⋃ m ∈ Set.Icc 1 B, T m).Finite := by
-    apply (Set.finite_Icc _ _).biUnion
-    intro m hm
-    have mp : 0 < m := hm.1
-    have mn : (m:ℚ) ≠ 0 := by exact_mod_cast mp.ne'
-    have mi : Function.Injective (fun t : ℚ => (m:ℚ)*t) := fun _ _ => mul_left_cancel₀ mn
-    have f := finite_rational (fun i => dilate m (A i)) ((dilate_inj mp).comp distinct)
-      (fun i => mul_pos (sq_pos_of_ne_zero mn) (pos i)) H
-    apply (f.preimage mi.injOn).subset
-    rintro t ⟨small,h⟩
-    exact ⟨small,fun i => dilate_square m (h i)⟩
-  apply finite.subset
-  rintro t ⟨⟨m,hm,hB,small⟩,points⟩
-  exact Set.mem_iUnion.mpr ⟨m,Set.mem_iUnion.mpr ⟨⟨hm,hB⟩,small,points⟩⟩
+variable {ι : Type} [Fintype ι] [Nonempty ι]
+
+/-- Uniform in both the rational square point and the positive integer multiplier.
+The constant may depend on the family and m. -/
+theorem height_rational (A : ι → ℚ × ℚ) (distinct : Function.Injective A)
+    (pos : ∀ i, 0 < (A i).2) (m : ℕ) :
+    ∃ C : ℚ, 1 ≤ C ∧ ∀ t : ℚ, (∀ i, squareAt (A i) t) → ∀ q : ℕ, 0 < q →
+      ((((q:ℚ)*t).den.primeFactors.card+1 < 2^Fintype.card ι) →
+        height t ^ m ≤ C * (q:ℚ)^(2^Fintype.card ι*(Fintype.card ι+m))) ∧
+      ((((q:ℚ)*t).den.primeFactors.card < 2^Fintype.card ι) →
+        (t.den:ℚ)^m ≤ C * (q:ℚ)^(2^Fintype.card ι*(Fintype.card ι+m)) *
+          size t ^ poleDegree (Fintype.card ι) m) := by
+  simpa only [PowerBound,poleDegree_add] using Scaling.rational_aux A distinct pos m
+
+end
+end SolymosiDeZeeuw.Family
+
+/- Finiteness for multipliers and coordinates which can grow with the height. -/
+namespace SolymosiDeZeeuw.Family
+
+open Set
+noncomputable section
+
+variable {ι : Type} [Fintype ι] [Nonempty ι]
+
+theorem finite_height (B : ℚ) : {t : ℚ | height t ≤ B}.Finite := by
+  have fin := ((Set.finite_Icc (-⌈B⌉) ⌈B⌉).prod (Set.finite_Icc 0 ⌈B⌉₊)).image
+    (fun p : ℤ × ℕ => (p.1:ℚ)/p.2)
+  apply fin.subset
+  intro t ht
+  have hn : |(t.num:ℚ)| ≤ height t := by
+    rw [← t.den_mul_eq_num,abs_mul,abs_of_pos (den_pos' _)]
+    exact mul_le_mul_of_nonneg_left (size_abs _) (den_pos' _).le
+  have hi : |t.num| ≤ ⌈B⌉ := by exact_mod_cast (hn.trans ht).trans (Int.le_ceil _)
+  have hd : t.den ≤ ⌈B⌉₊ := by
+    exact_mod_cast ((den_le_height _).trans ht).trans (Nat.le_ceil B)
+  exact ⟨(t.num,t.den),⟨abs_le.mp hi,Nat.zero_le _,hd⟩,t.num_div_den⟩
+
+/-- At most N−2 remaining primes cost q. At most N−1 cost q max(1, |t|).
+Here N = 2^r. In each test the cost may grow as H^(b/(Nb+1)). -/
+def powerTest (r b : ℕ) (K t : ℚ) : Prop :=
+  ∃ q : ℕ, 0 < q ∧
+    ((((q:ℚ)*t).den.primeFactors.card + 1 < 2^r ∧
+       (q:ℚ)^(2^r*b+1) ≤ K * height t^b) ∨
+     (((q:ℚ)*t).den.primeFactors.card < 2^r ∧
+       ((q:ℚ)*size t)^(2^r*b+1) ≤ K * height t^b))
+
+theorem cancel_growth {H x C K : ℚ} {N r b m : ℕ}
+    (hm : m = N*r*b+1) (hh : 0 < H) (hx : 0 ≤ x) (hc : 0 ≤ C)
+    (lb : H^m ≤ C*x^(N*(r+m))) (ub : x^(N*b+1) ≤ K*H^b) :
+    H ≤ C^(N*b+1)*K^(N*(r+m)) := by
+  let D := N*(r+m)
+  let a := N*b+1
+  have e : m*a = 1+b*D := by dsimp only [a,D]; rw [hm]; ring
+  apply le_of_mul_le_mul_right _ (pow_pos hh (b*D))
+  calc
+    _ = (H^m)^a := by rw [← pow_mul,e,pow_add,pow_one]
+    _ ≤ (C*x^D)^a := pow_le_pow_left₀ (by positivity) lb _
+    _ = C^a*(x^a)^D := by rw [mul_pow,← pow_mul,← pow_mul,mul_comm D]
+    _ ≤ C^a*(K*H^b)^D := mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (by positivity) ub _) (by positivity)
+    _ = _ := by rw [mul_pow,← pow_mul,← mul_assoc]
+
+theorem finite_growth (A : ι → ℚ × ℚ) (inj : Function.Injective A)
+    (pos : ∀ i, 0 < (A i).2) (b : ℕ) (K : ℚ) :
+    {t : ℚ | powerTest (Fintype.card ι) b K t ∧ ∀ i, squareAt (A i) t}.Finite := by
+  let r := Fintype.card ι
+  let m := 2^r*r*b+1
+  obtain ⟨C,hc,est⟩ := height_rational A inj pos m
+  apply (finite_height (C^(2^r*b+1)*K^(2^r*(r+m)))).subset
+  rintro t ⟨⟨q,hq,test⟩,points⟩
+  obtain ⟨strong,weak⟩ := est t points q hq
+  rcases test with ⟨sm,small⟩ | ⟨sm,small⟩
+  · exact cancel_growth (x:=(q:ℚ)) (N:=2^r) (r:=r) (m:=m) (b:=b) rfl (height_pos _)
+      (by positivity) (zero_le_one.trans hc) (strong sm) small
+  · have hs := size_pos t
+    have h : height t^m ≤ C*((q:ℚ)*size t)^(2^r*(r+m)) := by
+      rw [height,mul_pow,mul_pow,← poleDegree_add r m,pow_add (size t) (poleDegree r m) m,
+        ← mul_assoc C,← mul_assoc,poleDegree_add]
+      exact mul_le_mul_of_nonneg_right (weak sm) (by positivity)
+    exact cancel_growth (x:=(q:ℚ)*size t) (N:=2^r) (r:=r) (m:=m) (b:=b) rfl (height_pos _)
+      (by positivity) (zero_le_one.trans hc) h small
+
+namespace PowerCharts
+variable {t : ℚ}
 
 private def value (s : ℚ) (a : ℚ × ℚ) : ℚ := (s-a.1)^2 + a.2
 
@@ -1043,18 +1486,18 @@ private theorem transport_square (ha : 0 < a.2) (hs : squareAt a s) (ht : square
   unfold value
   ring
 
-/-- Allow any one of finitely many coordinates to meet the support and size bound. -/
-def charts (r B : ℕ) (H : ℚ) (U : Finset ℚ) (t : ℚ) : Prop :=
-  scaled r B H t ∨ ∃ s ∈ U, scaled r B H (t-s)⁻¹
+end PowerCharts
+open PowerCharts
 
-/-- For r distinct positive distance quadratics one may allow up to 2^r−2
-varying denominator primes, or 2^r−1 on a bounded interval. The same tests
-apply after inversion at any of finitely many common square points. -/
-theorem finite_charts (A : ι → ℚ × ℚ) (inj : Function.Injective A)
-    (pos : ∀ i, 0 < (A i).2) (B : ℕ) (H : ℚ) (U : Finset ℚ)
+def powerCharts (r b : ℕ) (K : ℚ) (U : Finset ℚ) (t : ℚ) : Prop :=
+  powerTest r b K t ∨ ∃ s ∈ U, powerTest r b K (t-s)⁻¹
+
+/-- Any of the finitely many reciprocal charts may pass the power test. -/
+theorem finite_power_charts (A : ι → ℚ × ℚ) (inj : Function.Injective A)
+    (pos : ∀ i, 0 < (A i).2) (b : ℕ) (K : ℚ) (U : Finset ℚ)
     (base : ∀ s ∈ U, ∀ i, squareAt (A i) s) :
-    {t : ℚ | charts (Fintype.card ι) B H U t ∧ ∀ i, squareAt (A i) t}.Finite := by
-  let good (s : ℚ) := {t : ℚ | scaled (Fintype.card ι) B H (t-s)⁻¹ ∧ ∀ i, squareAt (A i) t}
+    {t : ℚ | powerCharts (Fintype.card ι) b K U t ∧ ∀ i, squareAt (A i) t}.Finite := by
+  let good (s : ℚ) := {t : ℚ | powerTest (Fintype.card ι) b K (t-s)⁻¹ ∧ ∀ i, squareAt (A i) t}
   have fin : (⋃ s ∈ (U : Set ℚ), good s).Finite := by
     apply U.finite_toSet.biUnion
     intro s hs
@@ -1063,8 +1506,8 @@ theorem finite_charts (A : ι → ℚ × ℚ) (inj : Function.Injective A)
         intro eq
         by_contra ne
         exact transformed_ne s (pos i) (pos j) (inj.ne ne) eq
-    have f := finite_scaled (fun i => transformed s (A i)) ti
-      (fun i => transformed_pos s (pos i)) B H
+    have f := finite_growth (fun i => transformed s (A i)) ti
+      (fun i => transformed_pos s (pos i)) b K
     have mi : Function.Injective (fun t : ℚ => (t-s)⁻¹) :=
       fun _ _ h => sub_left_inj.mp (inv_injective h)
     apply ((f.preimage mi.injOn).insert s).subset
@@ -1072,31 +1515,18 @@ theorem finite_charts (A : ι → ℚ × ℚ) (inj : Function.Injective A)
     by_cases eq : t = s
     · exact Or.inl eq
     exact Or.inr ⟨small,fun i => transport_square (pos i) (base s hs i) (points i) eq⟩
-  apply ((finite_scaled A inj pos B H).union fin).subset
+  apply ((finite_growth A inj pos b K).union fin).subset
   rintro t ⟨small | ⟨s,hs,small⟩,points⟩
   · exact Or.inl ⟨small,points⟩
   · exact Or.inr (Set.mem_iUnion.mpr ⟨s,Set.mem_iUnion.mpr ⟨hs,small,points⟩⟩)
 
-/-- A direct corollary for bounded rational abscissae. -/
-theorem finite_bounded (A : ι → ℚ × ℚ) (inj : Function.Injective A)
-    (pos : ∀ i, 0 < (A i).2) (H : ℚ) :
-    {t : ℚ | |t| ≤ H ∧ t.den.primeFactors.card < 2^Fintype.card ι ∧
-      ∀ i, squareAt (A i) t}.Finite := by
-  apply (finite_rational A inj pos H).subset
-  exact fun _ h => ⟨Or.inr ⟨h.2.1,h.1⟩,h.2.2⟩
 
-theorem finite_unbounded (A : ι → ℚ × ℚ) (inj : Function.Injective A)
-    (pos : ∀ i, 0 < (A i).2) :
-    {t : ℚ | t.den.primeFactors.card + 1 < 2^Fintype.card ι ∧
-      ∀ i, squareAt (A i) t}.Finite := by
-  apply (finite_rational A inj pos 0).subset
-  exact fun _ h => ⟨Or.inl h.1,h.2⟩
-
+end
 end SolymosiDeZeeuw.Family
 
 -- Credit: @er3s56.
 theorem OMA.solution : OMA.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_zeeuw_R1_H1_R3_H2_R1.H3 := by
   intro n B H A inj pos U base
-  have f := SolymosiDeZeeuw.Family.finite_charts A inj pos B H U base
+  have f := SolymosiDeZeeuw.Family.finite_power_charts A inj pos B H U base
   rw [Fintype.card_fin] at f
   exact f

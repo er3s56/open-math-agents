@@ -2,11 +2,11 @@ import OMAReductions.R_ErdosUlamProblem_erdos_ulam_problem_variants_solymosi_de_
 import Mathlib
 
 /-!
-# Bounded prime support in the simultaneous quadratic system
+# Height and prime support in the simultaneous quadratic system
 
 Separate the nontrivial square-class twists. In the untwisted system three
-square conditions allow six varying denominator primes, or seven in any
-fixed bounded interval, including in reciprocal coordinates.
+square conditions allow six or seven varying denominator primes after
+rescaling, with explicit power growth in the height.
 Credit: @er3s56.
 -/
 
@@ -23,25 +23,32 @@ def H1 : Prop :=
         q a t = (d : ℚ) * r ^ 2 ∧ q b t = (e : ℚ) * s ^ 2 ∧
         q c t = (d : ℚ) * (e : ℚ) * w ^ 2}.Finite
 
-/-- Uncovered points for the untwisted triple, allowing one extra
-denominator prime on the bounded part of each coordinate. -/
+/-- What remains after applying a height test in finitely many coordinates. -/
 def H2 : Prop :=
   ∀ a b c : ℚ × ℚ, 0 < a.2 → 0 < b.2 → 0 < c.2 → a ≠ b → a ≠ c → b ≠ c →
     let sq (x : ℚ × ℚ) (t : ℚ) := ∃ r : ℚ, r ^ 2 = (t - x.1) ^ 2 + x.2
-    let test (H x : ℚ) := x.den.primeFactors.card + 1 < 8 ∨ (x.den.primeFactors.card < 8 ∧ |x| ≤ H)
-    let small (B : ℕ) (H t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test H ((m:ℚ)*t)
     ∃ (B : ℕ) (H : ℚ) (U : Finset ℚ), (∀ s ∈ U, sq a s ∧ sq b s ∧ sq c s) ∧
-      {t : ℚ | ¬ (small B H t ∨ ∃ s ∈ U, small B H (t-s)⁻¹) ∧ sq a t ∧ sq b t ∧ sq c t}.Finite
+      let small (u : ℚ) := ∃ q : ℕ, 0 < q ∧
+        ((((q:ℚ)*u).den.primeFactors.card + 1 < 8 ∧
+           (q:ℚ)^(8*B+1) ≤ H * ((u.den:ℚ)*max 1 |u|)^B) ∨
+         (((q:ℚ)*u).den.primeFactors.card < 8 ∧
+           ((q:ℚ)*max 1 |u|)^(8*B+1) ≤ H * ((u.den:ℚ)*max 1 |u|)^B))
 
-/-- With r = n+1 positive distance quadratics, allow 2^r−2 varying
-denominator primes everywhere, or 2^r−1 within a bounded interval.
-The coordinate and the bounded multiplier may vary from point to point. -/
+      {t : ℚ | ¬ (small t ∨ ∃ s ∈ U, small (t-s)⁻¹) ∧ sq a t ∧ sq b t ∧ sq c t}.Finite
+
+/-- For N = 2^(n+1), let d denote the denominator of x and L = max(1,|x|).
+One may remove all but N−2 denominator primes with a multiplier q growing
+as (d L)^(B/(N B+1)), or all but N−1 at the same growth rate for q L.
+The coordinate and the multiplier may both vary from point to point. -/
 def H3 : Prop :=
   ∀ n B : ℕ, ∀ H : ℚ, ∀ A : Fin (n+1) → ℚ × ℚ, Function.Injective A → (∀ i, 0 < (A i).2) →
     ∀ U : Finset ℚ, (∀ s ∈ U, ∀ i, ∃ r : ℚ, r ^ 2 = (s - (A i).1) ^ 2 + (A i).2) →
-    let test (x : ℚ) := x.den.primeFactors.card + 1 < 2^(n+1) ∨
-      (x.den.primeFactors.card < 2^(n+1) ∧ |x| ≤ H)
-    let small (t : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test ((m:ℚ)*t)
+    let small (x : ℚ) := ∃ q : ℕ, 0 < q ∧
+      ((((q:ℚ)*x).den.primeFactors.card + 1 < 2^(n+1) ∧
+         (q:ℚ)^(2^(n+1)*B+1) ≤ H * ((x.den:ℚ)*max 1 |x|)^B) ∨
+       (((q:ℚ)*x).den.primeFactors.card < 2^(n+1) ∧
+         ((q:ℚ)*max 1 |x|)^(2^(n+1)*B+1) ≤ H * ((x.den:ℚ)*max 1 |x|)^B))
+
     {t : ℚ | (small t ∨ ∃ s ∈ U, small (t-s)⁻¹) ∧
       ∀ i, ∃ r : ℚ, r ^ 2 = (t - (A i).1) ^ 2 + (A i).2}.Finite
 
@@ -68,9 +75,11 @@ theorem main : H1 → H2 → H3 → OMA.R_ErdosUlamProblem_erdos_ulam_problem_va
     have ar : r ^ 2 = (t - a.1) ^ 2 + a.2 := by simpa only [Nat.cast_one, one_mul] using hr.symm
     have bs : s ^ 2 = (t - b.1) ^ 2 + b.2 := by simpa only [Nat.cast_one, one_mul] using hs.symm
     have cw : w ^ 2 = (t - c.1) ^ 2 + c.2 := by simpa only [Nat.cast_one, one_mul] using hw.symm
-    let test (x : ℚ) := x.den.primeFactors.card + 1 < 8 ∨
-      (x.den.primeFactors.card < 8 ∧ |x| ≤ H)
-    let small (u : ℚ) := ∃ m : ℕ, 0 < m ∧ m ≤ B ∧ test ((m:ℚ)*u)
+    let small (u : ℚ) := ∃ q : ℕ, 0 < q ∧
+      ((((q:ℚ)*u).den.primeFactors.card + 1 < 8 ∧
+         (q:ℚ)^(8*B+1) ≤ H * ((u.den:ℚ)*max 1 |u|)^B) ∨
+       (((q:ℚ)*u).den.primeFactors.card < 8 ∧
+         ((q:ℚ)*max 1 |u|)^(8*B+1) ≤ H * ((u.den:ℚ)*max 1 |u|)^B))
     by_cases eligible : small t ∨ ∃ s ∈ U, small (t-s)⁻¹
     · refine Or.inl ⟨eligible,?_⟩
       intro i
